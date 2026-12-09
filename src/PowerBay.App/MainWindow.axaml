@@ -125,13 +125,45 @@
             </Button>
             <Button Classes="pill" Content="&#xE72B;" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Atrás" AutomationProperties.Name="Atrás" />
           </StackPanel>
-          <!-- DockPanel y no StackPanel: el título recibe el ancho que queda y la elipsis funciona -->
-          <DockPanel>
-            <Border DockPanel.Dock="Left" Margin="0,0,18,0" Width="62" Height="62" CornerRadius="31" Background="{Binding HeaderColor, Converter={x:Static local:ColorConverters.ToBrush}}" IsVisible="{Binding HeaderGlyph.Length}">
-              <TextBlock Text="{Binding HeaderGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="28" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock Classes="title" Text="{Binding Header}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          </DockPanel>
+          <!-- WrapPanel: en la Biblioteca, los accesos a Spotify y TIDAL van junto al título y bajan de línea si no entran -->
+          <WrapPanel ItemSpacing="10" LineSpacing="10">
+            <!-- DockPanel y no StackPanel: el título recibe el ancho que queda y la elipsis funciona -->
+            <DockPanel Margin="0,0,14,0">
+              <Border DockPanel.Dock="Left" Margin="0,0,18,0" Width="62" Height="62" CornerRadius="31" Background="{Binding HeaderColor, Converter={x:Static local:ColorConverters.ToBrush}}" IsVisible="{Binding HeaderGlyph.Length}">
+                <Panel>
+                  <TextBlock Text="{Binding HeaderGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="28" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <!-- Spotify y TIDAL: su logo en lugar del glifo -->
+                  <PathIcon Data="{Binding HeaderLogo.LogoGeometry}" Foreground="{Binding HeaderLogo.LogoBrush}" Width="{Binding HeaderLogo.LogoSize}" Height="{Binding HeaderLogo.LogoSize}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Panel>
+              </Border>
+              <TextBlock Classes="title" Text="{Binding Header}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <!-- solo con la cuenta conectada: sin sesión, sus listas no tienen nada que mostrar -->
+            <Button Classes="pill text" VerticalAlignment="Center" Command="{Binding OpenAccountListsCommand}" CommandParameter="{Binding Accounts.Spotify}" AutomationProperties.Name="Biblioteca de Spotify">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="ShowHome" />
+                  <Binding Path="Accounts.Spotify.Connected" />
+                </MultiBinding>
+              </Button.IsVisible>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource SpotifyLogo}" Foreground="{StaticResource SpotifyGreen}" Width="18" Height="18" VerticalAlignment="Center" />
+                <TextBlock Text="Biblioteca de Spotify" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="pill text" VerticalAlignment="Center" Command="{Binding OpenAccountListsCommand}" CommandParameter="{Binding Accounts.Tidal}" AutomationProperties.Name="Biblioteca de TIDAL">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="ShowHome" />
+                  <Binding Path="Accounts.Tidal.Connected" />
+                </MultiBinding>
+              </Button.IsVisible>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource TidalLogo}" Width="18" Height="18" VerticalAlignment="Center" />
+                <TextBlock Text="Biblioteca de TIDAL" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
         </StackPanel>
 
         <!-- Biblioteca (categorías) -->

@@ -80,13 +80,13 @@ Everything is optional. Data lives in `%LOCALAPPDATA%\PowerBay` (the `library.db
 ### Spotify
 
 1. At [developer.spotify.com](https://developer.spotify.com/dashboard) create an app and add this Redirect URI: `http://127.0.0.1:53682/callback`.
-2. In **Menu → Accounts**, paste the Client ID and the Client Secret and tap **Connect**. The app validates the credentials before hiding the fields.
+2. In **Menu → Accounts**, paste the Client ID and the Client Secret and tap **Connect**. The app validates the credentials before hiding the fields. Once you are signed in, the **Spotify library** button next to the **Library** title opens your playlists.
 3. In development mode, Spotify requires Premium for the app owner and allows up to five users. Search returns at most 10 results per request.
 
 ### TIDAL
 
 1. At [developer.tidal.com](https://developer.tidal.com) create an app and register the Redirect URI `http://127.0.0.1:53683/callback`.
-2. In **Menu → Accounts**, paste the Client ID. There is no secret: the login uses PKCE and happens in the browser.
+2. In **Menu → Accounts**, paste the Client ID. There is no secret: the login uses PKCE and happens in the browser. Once you are signed in, the **TIDAL library** button next to the **Library** title opens your playlists.
 3. Scopes it requests: `user.read collection.read playlists.read search.read`. TIDAL tracks do not carry cover art yet.
 
 The client secret and the session tokens are stored encrypted with DPAPI, tied to your Windows user. The Client ID is stored in plain text.

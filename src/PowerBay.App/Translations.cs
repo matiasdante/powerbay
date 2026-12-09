@@ -14,6 +14,7 @@ internal static class Translations
         ("Sonido", "Sound", "Som"), ("Visualizador", "Visualizer", "Visualizador"), ("Apariencia", "Appearance", "Aparência"),
         ("Cuentas", "Accounts", "Contas"), ("Cuentas (Spotify, TIDAL)", "Accounts (Spotify, TIDAL)", "Contas (Spotify, TIDAL)"),
         ("Ver mis listas", "View my playlists", "Ver minhas playlists"), ("Ver mis listas de {0}", "View my {0} playlists", "Ver minhas playlists do {0}"),
+        ("Biblioteca de Spotify", "Spotify library", "Biblioteca do Spotify"), ("Biblioteca de TIDAL", "TIDAL library", "Biblioteca do TIDAL"),
         ("Más reproducidas", "Most played", "Mais tocadas"), ("Mejor valoradas", "Top rated", "Mais bem avaliadas"),
         ("Biblioteca", "Library", "Biblioteca"), ("Menú", "Menu", "Menu"), ("Atrás", "Back", "Voltar"),
         ("Nada en reproducción", "Nothing playing", "Nada tocando"),
