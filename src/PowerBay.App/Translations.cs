@@ -128,6 +128,12 @@ internal static class Translations
         ("Poné un nombre propio para el preset de reverb.", "Give the reverb preset a name of your own.", "Dê um nome próprio ao preset de reverb."), ("Guardado el reverb «{0}».", "Saved reverb “{0}”.", "Reverb «{0}» salvo."),
         ("WASAPI exclusivo", "WASAPI exclusive", "WASAPI exclusivo"), ("WASAPI compartido", "WASAPI shared", "WASAPI compartilhado"), ("Predeterminado de Windows", "Windows default", "Padrão do Windows"),
         ("Elegí un ParametricEQ.txt de AutoEq", "Choose an AutoEq ParametricEQ.txt", "Escolha um ParametricEQ.txt do AutoEq"), ("Texto", "Text", "Texto"),
+        // --- actualizaciones ---
+        ("¿Desea actualizar?", "Want to update?", "Deseja atualizar?"), ("Sí", "Yes", "Sim"), ("No", "No", "Não"), ("Ver cambios", "Changelog", "Ver alterações"),
+        ("Actualización de PowerBay", "PowerBay update", "Atualização do PowerBay"),
+        ("Hay una versión nueva de PowerBay: {0} (instalada: {1}).", "A new version of PowerBay is available: {0} (installed: {1}).", "Há uma nova versão do PowerBay: {0} (instalada: {1})."),
+        ("Descargando el instalador…", "Downloading the installer…", "Baixando o instalador…"),
+        ("No se pudo descargar y verificar el instalador. Se abrió la página de descarga.", "The installer could not be downloaded and verified. The download page was opened.", "Não foi possível baixar e verificar o instalador. A página de download foi aberta."),
         // --- presets incluidos ---
         ("Plano", "Flat", "Plano"), ("Graves extremos", "Extreme bass", "Graves extremos"), ("Clásica", "Classical", "Clássica"), ("Altavoz", "Speaker", "Alto-falante"),
         ("En vivo", "Live", "Ao vivo"), ("Medios", "Mids", "Médios"), ("Suave", "Soft", "Suave"), ("Graves suaves", "Soft bass", "Graves suaves"), ("Agudos suaves", "Soft treble", "Agudos suaves"),

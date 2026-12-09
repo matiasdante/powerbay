@@ -27,6 +27,10 @@ public sealed class App : Application
             {
                 if (vm.Appearance.CloseToTray && !TrayService.Exiting) { e.Cancel = true; desktop.MainWindow.Hide(); }
             };
+            desktop.MainWindow.Opened += async (_, _) =>
+            {
+                try { await UpdatePrompt.RunAsync(desktop.MainWindow, vm.Settings, () => desktop.Shutdown()); } catch { /* el aviso de versión nunca debe romper la app */ }
+            };
             desktop.Exit += (_, _) => { tray.Dispose(); smtc?.Dispose(); vm.Dispose(); };
             // --section <Songs|Albums|…|Sound>: abre esa sección (atajo para pruebas)
             var si = Array.IndexOf(desktop.Args ?? [], "--section");
