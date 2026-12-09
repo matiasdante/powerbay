@@ -74,6 +74,7 @@ Everything is optional. Data lives in `%LOCALAPPDATA%\PowerBay` (the `library.db
 | `POWERBAY_DATA` | Data folder instead of `%LOCALAPPDATA%\PowerBay`. Useful for separate profiles. |
 | `POWERBAY_VOLUME` | Initial volume, from `0` to `1`. Handy for testing without surprises. |
 | `POWERBAY_NO_RESTORE` | With the value `1`, it does not restore the queue or the position of the previous session. |
+| `POWERBAY_NO_UPDATE_CHECK` | With the value `1`, it does not check for a new version at startup. |
 | `tools\yt-dlp.exe` | The app looks for `yt-dlp` in `tools\` next to the executable, then in the same folder and finally on the `PATH`. |
 | `ytdlp.path` setting | Your own path to `yt-dlp.exe`, stored in the `settings` table of `library.db`. It takes priority over the others. |
 
@@ -127,3 +128,5 @@ Layout:
 - `tests/`: .NET and core tests.
 - `data/`: equalizer and visualizer presets.
 - `docs/`: architecture and integrations.
+
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish); each version's changes are in [CHANGELOG.md](CHANGELOG.md).
