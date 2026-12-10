@@ -24,6 +24,16 @@ jobs:
       - name: Pruebas
         run: dotnet test PowerBay.slnx -c Release --nologo
 
+  sidecars:
+    name: Sidecars en Rust (pb-tidal y pb-spotify)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pruebas pb-tidal
+        run: cargo test --manifest-path sidecars/pb-tidal/Cargo.toml
+      - name: Pruebas pb-spotify
+        run: cargo test --manifest-path sidecars/pb-spotify/Cargo.toml
+
   core:
     name: Core nativo y app (x64)
     runs-on: windows-latest
