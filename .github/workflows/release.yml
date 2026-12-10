@@ -143,6 +143,10 @@ jobs:
           $sig = Get-AuthenticodeSignature $installer.FullName
           Write-Host "Firma del instalador: $($sig.Status) / $($sig.SignerCertificate.Subject)"
 
+          # Registro de cambios: la sección de esta versión de CHANGELOG.md. Sin ella no se publica (el changelog se escribe antes del tag).
+          $changelog = & ./tools/changelog-section.ps1 -Version $version
+          if ($LASTEXITCODE -ne 0 -or -not $changelog) { throw "CHANGELOG.md necesita una sección '## [$version]' antes de publicar el release." }
+
           $notes = @(
             "Instalador en línea de PowerBay $version para Windows 10/11 x64.", '',
             'Descargá `' + $installer.Name + '` y ejecutalo (no requiere administrador). Necesita internet: durante la instalación baja las librerías nativas (`PowerBay-native-x64.zip`, de este mismo release), el runtime de C++ y .NET 10 si faltan, y yt-dlp.', ''
@@ -159,6 +163,10 @@ jobs:
           } else {
             $notes += '**Firma:** este instalador no está firmado; Windows SmartScreen mostrará un aviso.'
           }
+          $notes += ''
+          $notes += '## Cambios'
+          $notes += ''
+          $notes += $changelog
           $notes += ''
           $notes += 'Verificá las descargas con `SHA256SUMS.txt`.'
           $notes | Set-Content -Encoding utf8 notes.md

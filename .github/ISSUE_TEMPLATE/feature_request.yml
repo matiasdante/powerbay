@@ -1,0 +1,28 @@
+name: Proponer una mejora / Feature request
+description: Una idea para PowerBay / An idea for PowerBay
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qué problema resuelve / What problem does it solve
+      description: Contá qué querés hacer y qué te lo impide hoy.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Cómo lo imaginás / What you have in mind
+      description: Una descripción o un boceto de cómo se vería o se usaría.
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas que consideraste / Alternatives
+  - type: checkboxes
+    id: ayuda
+    attributes:
+      label: Colaboración
+      options:
+        - label: Me gustaría trabajar en esto yo (leí CONTRIBUTING.md).

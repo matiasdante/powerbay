@@ -201,6 +201,45 @@ public class TidalTests
     }
 
     [Fact]
+    public void TakesTheAlbumCoverFromIncludedArtworks()
+    {
+        const string json = """
+        {"data":[{"id":"1","type":"tracks","attributes":{"title":"Song"},"relationships":{"albums":{"data":[{"id":"al","type":"albums"}]}}}],
+         "included":[
+           {"id":"al","type":"albums","attributes":{"title":"Disco"},"relationships":{"coverArt":{"data":[{"id":"ar","type":"artworks"}]}}},
+           {"id":"ar","type":"artworks","attributes":{"files":[
+             {"href":"https://resources.tidal.com/1280.jpg","meta":{"width":1280,"height":1280}},
+             {"href":"https://resources.tidal.com/320.jpg","meta":{"width":320,"height":320}},
+             {"href":"https://resources.tidal.com/80.jpg","meta":{"width":80,"height":80}}]}}]}
+        """;
+        var t = Assert.Single(TidalApi.ParseTracks(JsonDocument.Parse(json).RootElement));
+        Assert.Equal("https://resources.tidal.com/320.jpg", t.CoverUrl);   // la más chica que llega a 160
+    }
+
+    [Fact]
+    public void NoCoverWhenTheAlbumHasNoArtwork()
+    {
+        const string json = """{"data":[{"id":"1","type":"tracks","attributes":{"title":"Song"},"relationships":{"albums":{"data":[{"id":"al","type":"albums"}]}}}],"included":[{"id":"al","type":"albums","attributes":{"title":"Disco"}}]}""";
+        Assert.Null(Assert.Single(TidalApi.ParseTracks(JsonDocument.Parse(json).RootElement)).CoverUrl);
+    }
+
+    [Fact]
+    public async Task AsksForCoversAndFallsBackWithoutThemIfTidalRejectsTheInclude()
+    {
+        var h = new Canned((r, _) =>
+        {
+            var u = r.RequestUri!.ToString();
+            if (u.Contains("/auth.tidal.com")) return (HttpStatusCode.OK, """{"access_token":"a","expires_in":86400}""");
+            if (u.Contains("albums.coverArt")) return (HttpStatusCode.BadRequest, "{}");
+            return (HttpStatusCode.OK, """{"data":[{"id":"3","type":"tracks","attributes":{"title":"C"}}]}""");
+        });
+        var api = new TidalApi(new HttpClient(h)); api.Configure("cid", "refresh");
+        var r = await api.TracksAsync(["3"]);
+        Assert.Equal(["C"], r.Select(t => t.Title));
+        Assert.Contains(h.Seen, s => s.Contains("albums.coverArt"));
+    }
+
+    [Fact]
     public async Task SearchAsksForIdsThenResolvesThemInOrderAndSkipsVideos()
     {
         var h = new Canned((r, _) =>

@@ -12,12 +12,30 @@ public interface IProcessRunner
 
 public sealed class ProcessRunner : IProcessRunner
 {
+    // Windows suelta un .exe recién escrito (instalador, antivirus que lo escanea) con 2 = no está todavía, 5 = acceso denegado,
+    // 32 = en uso o 225 = bloqueado por el antivirus. Pasa solo en los primeros segundos: se reintenta en vez de fallar la pista.
+    private static readonly int[] Transient = [2, 5, 32, 225];
+    private static readonly TimeSpan[] Backoff = [TimeSpan.FromMilliseconds(400), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
+
     public async Task<(int, string, string)> RunAsync(string exe, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return await RunOnceAsync(exe, args, ct); }
+            catch (System.ComponentModel.Win32Exception ex) when (attempt < Backoff.Length && Array.IndexOf(Transient, ex.NativeErrorCode) >= 0)
+            { await Task.Delay(Backoff[attempt], ct); }
+        }
+    }
+
+    private static async Task<(int, string, string)> RunOnceAsync(string exe, IReadOnlyList<string> args, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(exe)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            // La carpeta de trabajo no se hereda: una app lanzada por el instalador hereda la suya (una carpeta temporal que se borra)
+            // y CreateProcess falla con "el nombre del directorio no es válido". La del propio ejecutable siempre existe.
+            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(exe)) ?? "",
         };
         foreach (var a in args) psi.ArgumentList.Add(a);   // sin shell: lo que viene de las APIs no puede inyectar opciones
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar " + exe);

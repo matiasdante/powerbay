@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Preguntas e ideas / Questions and ideas
+    url: https://github.com/matiasdante/powerbay/discussions
+    about: Para dudas de uso, ideas sin definir o charlar del proyecto, usá Discussions.

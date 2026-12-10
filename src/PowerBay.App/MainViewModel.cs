@@ -64,6 +64,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly LibraryRepo _repo;
     private readonly Scanner _scanner;
     private readonly SettingsStore _settings;
+    internal SettingsStore Settings => _settings;
     private readonly PlaylistStore _playlists;
     private long? _openPlaylist;                  // lista cuyas pistas se están viendo
     private readonly Player? _player;

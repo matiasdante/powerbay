@@ -1,0 +1,63 @@
+name: Reportar un bug / Bug report
+description: Algo no anda como debería / Something is not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. Antes de enviar, buscá si ya existe un issue parecido. **No pegues client secrets, tokens ni tu `library.db`.**
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa / What happens
+      description: Describí el problema y qué esperabas que pasara.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducirlo / Steps to reproduce
+      placeholder: |
+        1. Menú → ...
+        2. Tocar ...
+        3. Ver ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de PowerBay / PowerBay version
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Versión de Windows / Windows version
+      placeholder: "Windows 11 23H2"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área / Area
+      options:
+        - Audio (reproducción, ecualizador, salida)
+        - Biblioteca local
+        - Música en línea (Spotify, TIDAL, yt-dlp)
+        - Visualizador
+        - Interfaz
+        - Instalador / actualización
+        - Otra / Other
+    validations:
+      required: true
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Datos extra / Extra details
+      description: Formato del archivo, dispositivo de salida y modo (compartido o exclusivo), versión de `yt-dlp` (`tools\yt-dlp.exe --version`), mensaje de error exacto.
+  - type: textarea
+    id: capturas
+    attributes:
+      label: Capturas o GIF / Screenshots
+      description: Arrastrá las imágenes acá.

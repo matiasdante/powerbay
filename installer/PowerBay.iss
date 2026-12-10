@@ -88,7 +88,8 @@ Name: "{group}\{cm:UninstallProgram,PowerBay}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\PowerBay"; Filename: "{app}\PowerBay.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\PowerBay.exe"; Description: "{cm:LaunchProgram,PowerBay}"; Flags: nowait postinstall skipifsilent
+; WorkingDir: la app lanzada desde el instalador no debe heredar su carpeta de trabajo (temporal y efímera) ni pasársela a yt-dlp.
+Filename: "{app}\PowerBay.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,PowerBay}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Las librerías y yt-dlp se bajan después de copiar los archivos, así que el desinstalador no los conoce.
@@ -243,6 +244,7 @@ begin
   if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     SuppressibleMsgBox(FmtMessage(CustomMessage('ExtractFailed'), [IntToStr(Code)]), mbCriticalError, MB_OK, IDOK);
 
-  if YtDlpReady then
-    FileCopy(ExpandConstant('{tmp}\yt-dlp.exe'), ExpandConstant('{app}\tools\yt-dlp.exe'), False);
+  { Si la copia falla se avisa, en vez de dejar la app sin yt-dlp en silencio. }
+  if YtDlpReady and not FileCopy(ExpandConstant('{tmp}\yt-dlp.exe'), ExpandConstant('{app}\tools\yt-dlp.exe'), False) then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('YtDlpFailed'), [ExpandConstant('{app}\tools')]), mbInformation, MB_OK, IDOK);
 end;
