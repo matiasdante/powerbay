@@ -38,7 +38,7 @@ public sealed class TrackItem(TrackRow row, int number) : ObservableObject
     public string Artist => Row.Artist ?? "";
     public string Album => Row.Album ?? "";
     public string Subtitle => string.Join(" - ", new[] { Row.Artist, Row.Album }.Where(s => !string.IsNullOrEmpty(s)));
-    public string Meta => $"{Duration} | {Row.Codec.ToLowerInvariant()}";
+    public string Meta => $"{Duration} | {(RemoteTrack.IsStreamUri(Row.Path) ? StreamFormat.ServiceLabel(Row.Codec) : Row.Codec.ToLowerInvariant())}";
     /// <summary>Se pide al dibujar la fila y llega después: las listas virtualizadas solo cargan lo visible.</summary>
     public Bitmap? Thumb
     {
@@ -72,6 +72,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _timer;
     private Section? _groupSection;                // sección cuyos grupos se están viendo / de la que se entró
     private int _coverGen;
+    private CancellationTokenSource? _waveCts;
+    private CancellationTokenSource? _searchCts;
+    private bool _suppressSourceReset;
+    private SearchFilter? _searchGroupKind;
+    private IReadOnlyList<RemoteAlbum> _searchAlbums = [];
+    private IReadOnlyList<RemoteArtist> _searchArtists = [];
+    private IReadOnlyList<RemotePlaylist> _searchPlaylists = [];
+    private string _lastSearchHeader = "";
 
     public ObservableCollection<NavItem> Nav { get; } =
     [
@@ -109,7 +117,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showGroups;
     [ObservableProperty] private bool _canGoBack;
     [ObservableProperty] private string _searchText = "";
+    public IReadOnlyList<SearchSourceOption> SearchSources { get; } =
+    [
+        new(SearchSource.Local, Loc.T("Local")),
+        new(SearchSource.Spotify, "Spotify"),
+        new(SearchSource.Tidal, "TIDAL"),
+        new(SearchSource.YouTube, "YouTube"),
+    ];
+    [ObservableProperty] private SearchSourceOption _selectedSource;
+    [ObservableProperty] private SearchFilter _selectedFilter = SearchFilter.Tracks;
+    public bool IsLocalSource => SelectedSource.Source == SearchSource.Local;
+    public bool IsFilterTracks => SelectedFilter == SearchFilter.Tracks;
+    public bool IsFilterAlbums => SelectedFilter == SearchFilter.Albums;
+    public bool IsFilterArtists => SelectedFilter == SearchFilter.Artists;
+    public bool IsFilterPlaylists => SelectedFilter == SearchFilter.Playlists;
+    public bool ShowSearchFilters => SelectedSource.Source != SearchSource.Local || !string.IsNullOrWhiteSpace(SearchText);
+    public bool ShowNonTrackFilters => SelectedSource.Source != SearchSource.YouTube;
+    public string EmptyText => IsLocalSource ? Loc.T("No hay nada para mostrar.\nUsá «+ Carpeta» para escanear tu música.") : (string.IsNullOrEmpty(Status) ? Loc.T("Sin resultados en línea.") : "");
     [ObservableProperty] private string _status = "";
+    partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(EmptyText));
     [ObservableProperty] private bool _scanning;
     [ObservableProperty] private bool _showQueue;
     [ObservableProperty] private bool _isEmpty;
@@ -235,11 +261,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _repo = new LibraryRepo(db);
         _scanner = new Scanner(db);
         _settings = new SettingsStore(db);
-        Online = new OnlineService(() => _settings.Get("ytdlp.path"));
+        _selectedSource = SearchSources[0];
         Accounts = new AccountsViewModel(_settings);
+        Online = new OnlineService(() => _settings.Get("ytdlp.path"), Accounts);
+        Online.StatusNotice += msg => Dispatcher.UIThread.Post(() => Status = msg);
         CoverCache.RemoteCover = Online.CoverAsync;
         _playlists = new PlaylistStore(db, _repo);
-        Lyrics = new LyricsViewModel(_playlists);
+        var lrcHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        Lyrics = new LyricsViewModel(_playlists, new LyricsResolver(new LrcLibClient(lrcHttp), Accounts.ServiceOf, PowerBay.Library.Lyrics.LoadRaw, Path.Combine(dir, "lyrics")));
         Volume = double.TryParse(Environment.GetEnvironmentVariable("POWERBAY_VOLUME"), System.Globalization.CultureInfo.InvariantCulture, out var v0)
             ? v0 : _settings.GetDouble("volume", 0.8);
         Shuffle = _settings.GetBool("shuffle", false);
@@ -251,6 +280,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _pc = new PlaybackController(_player, id => _repo.RecordPlay(id), Online);
             _pc.Queue.Repeat = Repeat; _pc.Queue.Shuffle = Shuffle;
             _pc.TrackChanged += OnTrackChanged;
+            _pc.TrackReady += OnTrackReady;
             _pc.StateChanged += () => IsPlaying = _pc.IsPlaying;
             _pc.TrackFailed += (t, m) => Status = Loc.F("No se pudo abrir «{0}»: {1}", t.Title, m);
         }
@@ -331,8 +361,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void GoSearch()
     {
-        var n = N(Section.Songs);
-        if (SelectedNav == n) LoadSection(n.Section); else SelectedNav = n;
+        if (SelectedSource.Source == SearchSource.Local)
+        {
+            var n = N(Section.Songs);
+            if (SelectedNav == n) LoadSection(n.Section); else SelectedNav = n;
+        }
+        else
+        {
+            ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        }
         Tab = 2;
         FocusSearchRequested?.Invoke();
     }
@@ -343,6 +380,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedNavChanged(NavItem? value)
     {
         if (value is null) return;
+        if (value.Section is not (Section.Spotify or Section.Tidal))
+        {
+            _suppressSourceReset = true;
+            SelectedSource = SearchSources[0];
+            _suppressSourceReset = false;
+        }
         SearchText = "";
         LoadSection(value.Section);
     }
@@ -350,6 +393,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void LoadSection(Section s)
     {
         ShowHome = false; ShowMenu = false;
+        _searchGroupKind = null;
         var cat = Categories.Concat(MenuItems).Concat(RemoteCategories).FirstOrDefault(c => c.Nav.Section == s);
         HeaderGlyph = cat?.Glyph ?? (s == Section.Sound ? "" : ""); HeaderColor = cat?.Color ?? (s == Section.Sound ? "#3DDC3D" : "#6E7FD8");
         HeaderLogo = cat?.Logo is null ? null : cat;
@@ -364,7 +408,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Header = Nav.First(n => n.Section == s).Name;
         CanGoBack = false;
         if (ShowSound || ShowVisualizer || ShowLyrics || ShowAppearance || ShowAccounts) return;
-        if (s is Section.Spotify or Section.Tidal) { _groupSection = s; _ = LoadRemoteLists(s); return; }
+        if (s is Section.Spotify or Section.Tidal)
+        {
+            _suppressSourceReset = true;
+            SelectedSource = SearchSources.First(x => x.Source == (s == Section.Spotify ? SearchSource.Spotify : SearchSource.Tidal));
+            _suppressSourceReset = false;
+            _groupSection = s;
+            _ = LoadRemoteLists(s);
+            return;
+        }
         if (s == Section.MostPlayed) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.MostPlayed, OnlyPlayed: true))); return; }
         if (s == Section.TopRated) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.TopRated, OnlyRated: true)).Where(r => RatingOf(r) >= 4).ToList()); return; }
         if (s == Section.Songs) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.Title))); return; }
@@ -425,6 +477,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public void OpenGroup(GroupRow g)
     {
+        if (_searchGroupKind is { } kind) { _ = OpenRemoteSearchGroupAsync(kind, g); return; }
         if (_groupSection is Section.Spotify or Section.Tidal) { _ = OpenRemoteList(g); return; }
         if (_groupSection == Section.Playlists)
         {
@@ -446,49 +499,232 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CanGoBack = true;
     }
 
+    private async Task OpenRemoteSearchGroupAsync(SearchFilter kind, GroupRow g)
+    {
+        var idx = (int)g.Id;
+        Tracks.Clear(); ShowGroups = false; IsEmpty = false;
+        Header = g.Name; CanGoBack = true; Status = Loc.F("Cargando «{0}»…", g.Name);
+        try
+        {
+            IReadOnlyList<TrackRow> rows = kind switch
+            {
+                SearchFilter.Albums when idx >= 0 && idx < _searchAlbums.Count => await Online.AlbumTracksAsync(_searchAlbums[idx]),
+                SearchFilter.Artists when idx >= 0 && idx < _searchArtists.Count => await Online.ArtistTracksAsync(_searchArtists[idx]),
+                SearchFilter.Playlists when idx >= 0 && idx < _searchPlaylists.Count => await Online.PlaylistTracksAsync(_searchPlaylists[idx]),
+                _ => [],
+            };
+            ShowTracks(rows);
+            Status = rows.Count == 0 ? Loc.T("Sin pistas para mostrar.") : "";
+        }
+        catch (Exception ex) { Status = ex.Message; }
+    }
+
     [RelayCommand]
-    private void Back() { if (_groupSection is { } s) LoadSection(s); }
+    private void Back()
+    {
+        if (_searchGroupKind is { } kind && !ShowGroups)
+        {
+            Header = _lastSearchHeader;
+            CanGoBack = false;
+            ShowSearchGroups(kind);
+            return;
+        }
+        if (_groupSection is { } s) LoadSection(s);
+    }
+
+    partial void OnSelectedFilterChanged(SearchFilter value)
+    {
+        OnPropertyChanged(nameof(IsFilterTracks));
+        OnPropertyChanged(nameof(IsFilterAlbums));
+        OnPropertyChanged(nameof(IsFilterArtists));
+        OnPropertyChanged(nameof(IsFilterPlaylists));
+    }
+
+    [RelayCommand]
+    private void SetFilter(string name)
+    {
+        SelectedFilter = name switch
+        {
+            "Albums" => SearchFilter.Albums,
+            "Artists" => SearchFilter.Artists,
+            "Playlists" => SearchFilter.Playlists,
+            _ => SearchFilter.Tracks,
+        };
+        _ = RunSearchAsync(immediate: true);
+    }
+
+    partial void OnSelectedSourceChanged(SearchSourceOption value)
+    {
+        OnPropertyChanged(nameof(IsLocalSource));
+        OnPropertyChanged(nameof(ShowSearchFilters));
+        OnPropertyChanged(nameof(ShowNonTrackFilters));
+        OnPropertyChanged(nameof(EmptyText));
+        if (value.Source == SearchSource.YouTube && SelectedFilter != SearchFilter.Tracks)
+            SelectedFilter = SearchFilter.Tracks;
+        if (_suppressSourceReset) return;
+
+        _searchCts?.Cancel();
+        _searchGroupKind = null;
+        Tracks.Clear();
+        Groups.Clear();
+        _remoteLists = [];
+        _searchAlbums = []; _searchArtists = []; _searchPlaylists = [];
+
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            _ = RunSearchAsync(immediate: true);
+            return;
+        }
+
+        if (value.Source == SearchSource.Local)
+        {
+            LoadSection(SelectedNav?.Section is not (Section.Spotify or Section.Tidal) ? SelectedNav!.Section : Section.Songs);
+            return;
+        }
+
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        CanGoBack = false;
+        HeaderLogo = null;
+        if (value.Source == SearchSource.Spotify)
+        {
+            if (Accounts.Spotify.Connected) { _groupSection = Section.Spotify; SelectedNav = N(Section.Spotify); }
+            else { Header = "Spotify"; ShowGroups = false; IsEmpty = true; Status = Loc.T("Conectá tu cuenta de Spotify en Menú ▸ Cuentas para buscar aquí."); }
+        }
+        else if (value.Source == SearchSource.Tidal)
+        {
+            if (Accounts.Tidal.Connected) { _groupSection = Section.Tidal; SelectedNav = N(Section.Tidal); }
+            else { Header = "TIDAL"; ShowGroups = false; IsEmpty = true; Status = Loc.T("Conectá tu cuenta de TIDAL en Menú ▸ Cuentas para buscar aquí."); }
+        }
+        else
+        {
+            Header = "YouTube"; ShowGroups = false; IsEmpty = true;
+            Status = Loc.T("Escribí para buscar en YouTube.");
+        }
+    }
 
     partial void OnSearchTextChanged(string value)
     {
-        if (string.IsNullOrWhiteSpace(value)) { if (SelectedNav is { } n) LoadSection(n.Section); return; }
-        Header = Loc.F("Resultados para «{0}»", value.Trim());
-        CanGoBack = false;
-        ShowTracks(_repo.Search(value.Trim()));
+        OnPropertyChanged(nameof(ShowSearchFilters));
+        _ = RunSearchAsync(immediate: SelectedSource.Source == SearchSource.Local);
     }
 
-    /// <summary>Busca el texto en YouTube con yt-dlp y lo muestra como una lista más: se reproduce con el mismo DSP.</summary>
     [RelayCommand]
-    private async Task SearchOnline()
+    private Task RunSearch() => RunSearchAsync(immediate: true);
+
+    private async Task RunSearchAsync(bool immediate)
     {
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _searchCts = cts;
+
         var q = SearchText.Trim();
-        if (q.Length == 0) return;
-        if (!Online.Available) { Status = Loc.T("Para buscar en línea hace falta yt-dlp: ponelo en la carpeta «tools» junto a PowerBay.exe."); return; }
-        Status = Loc.F("Buscando «{0}» en línea…", q);
+        var src = SelectedSource.Source;
+        var filter = SelectedFilter;
+
+        if (src == SearchSource.Local)
+        {
+            _searchGroupKind = null;
+            if (q.Length == 0)
+            {
+                if (SelectedNav is { } n && n.Section is not (Section.Spotify or Section.Tidal)) LoadSection(n.Section);
+                else LoadSection(Section.Songs);
+                return;
+            }
+            CanGoBack = false;
+            Header = Loc.F("Resultados para «{0}»", q);
+            if (filter == SearchFilter.Tracks) { ShowTracks(_repo.Search(q)); return; }
+            IReadOnlyList<GroupRow> filtered = filter switch
+            {
+                SearchFilter.Albums => _repo.Albums().Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(),
+                SearchFilter.Artists => _repo.Artists().Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(),
+                SearchFilter.Playlists => _playlists.List().Where(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(p => new GroupRow(p.Id, p.Name, p.Count)).ToList(),
+                _ => [],
+            };
+            _groupSection = filter switch { SearchFilter.Albums => Section.Albums, SearchFilter.Artists => Section.Artists, _ => Section.Playlists };
+            Groups.Clear(); foreach (var g in filtered) Groups.Add(g);
+            ShowGroups = true; IsEmpty = Groups.Count == 0;
+            return;
+        }
+
+        // Fuentes remotas: nunca muestran pistas locales.
+        if (q.Length == 0)
+        {
+            _searchGroupKind = null;
+            if (src == SearchSource.Spotify && Accounts.Spotify.Connected) { _groupSection = Section.Spotify; await LoadRemoteLists(Section.Spotify); }
+            else if (src == SearchSource.Tidal && Accounts.Tidal.Connected) { _groupSection = Section.Tidal; await LoadRemoteLists(Section.Tidal); }
+            else { Tracks.Clear(); Groups.Clear(); ShowGroups = false; IsEmpty = true; Status = ""; }
+            return;
+        }
+
+        if (!immediate)
+        {
+            try { await Task.Delay(420, cts.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+
+        var label = SelectedSource.Label;
+        Status = Loc.F("Buscando «{0}» en {1}…", q, label);
+        Tracks.Clear(); Groups.Clear(); _searchGroupKind = null;
         try
         {
-            // Con Spotify/TIDAL conectados salen sus metadatos oficiales (el audio se busca después con yt-dlp); si no, se busca directo en YouTube.
-            var rows = new List<TrackRow>();
-            var services = Accounts.Connected.ToList();
-            if (services.Count == 0) rows.AddRange(await Online.SearchAsync(q));
-            else
+            var res = await Online.SearchAsync(src, q, filter, cts.Token);
+            if (cts.Token.IsCancellationRequested || SearchText.Trim() != q || SelectedSource.Source != src) return;
+
+            Header = $"{label}: «{q}»";
+            _lastSearchHeader = Header;
+            CanGoBack = false;
+            HeaderLogo = src switch
             {
-                var found = await Task.WhenAll(services.Select(async svc =>
-                {
-                    try { return (Tracks: await svc.SearchAsync(q), Error: (string?)null); }
-                    catch (Exception ex) { return (Tracks: (IReadOnlyList<RemoteTrack>)[], Error: ex.Message); }
-                }));
-                // intercalados (uno de cada servicio por vuelta) para que ninguno tape al otro
-                for (var i = 0; found.Any(f => i < f.Tracks.Count); i++)
-                    foreach (var f in found) if (i < f.Tracks.Count) rows.Add(Online.Register(f.Tracks[i]));
-                if (rows.Count == 0 && found.FirstOrDefault(f => f.Error is not null).Error is { } err) throw new InvalidOperationException(err);
+                SearchSource.Spotify => RemoteCategories[0],
+                SearchSource.Tidal => RemoteCategories[1],
+                _ => null,
+            };
+            if (filter == SearchFilter.Tracks || src == SearchSource.YouTube)
+            {
+                ShowTracks(res.Tracks.Select(Online.Register).ToList());
+                Status = Tracks.Count == 0 ? Loc.T("Sin resultados en línea.") : "";
+                return;
             }
-            if (SearchText.Trim() != q) return;   // el usuario siguió escribiendo
-            Header = Loc.F("En línea: «{0}»", q); CanGoBack = false;
-            ShowTracks(rows);
-            Status = rows.Count == 0 ? Loc.T("Sin resultados en línea.") : "";
+
+            _searchAlbums = res.Albums;
+            _searchArtists = res.Artists;
+            _searchPlaylists = res.Playlists;
+            _searchGroupKind = filter;
+            ShowSearchGroups(filter);
+            Status = Groups.Count == 0 ? Loc.T("Sin resultados en línea.") : "";
         }
-        catch (Exception ex) { Status = Loc.T("Búsqueda en línea: ") + ex.Message; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Status = ex.Message; IsEmpty = true; }
+    }
+
+    private void ShowSearchGroups(SearchFilter filter)
+    {
+        Groups.Clear();
+        switch (filter)
+        {
+            case SearchFilter.Albums:
+                for (var i = 0; i < _searchAlbums.Count; i++)
+                {
+                    var a = _searchAlbums[i];
+                    var extra = string.Join(" · ", new[] { a.Artist, a.Year?.ToString() }.Where(s => !string.IsNullOrEmpty(s)));
+                    Groups.Add(new GroupRow(i, a.Title, a.TrackCount, extra));
+                }
+                break;
+            case SearchFilter.Artists:
+                for (var i = 0; i < _searchArtists.Count; i++)
+                    Groups.Add(new GroupRow(i, _searchArtists[i].Name, 0));
+                break;
+            case SearchFilter.Playlists:
+                for (var i = 0; i < _searchPlaylists.Count; i++)
+                {
+                    var p = _searchPlaylists[i];
+                    Groups.Add(new GroupRow(i, p.Name, p.TrackCount, p.Owner));
+                }
+                break;
+        }
+        ShowGroups = true;
+        IsEmpty = Groups.Count == 0;
     }
 
     private void ShowTracks(IReadOnlyList<TrackRow> rows)
@@ -631,6 +867,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _lastPos = PositionMs; _lastDur = DurationMs;
     }
 
+    private void UpdateNowFormat(TrackRow? t)
+    {
+        if (t is null) { NowFormat = ""; return; }
+        if (Online.IsRemote(t.Path))
+        {
+            var svc = RemoteTrack.ParseUri(t.Path)?.Service ?? t.Codec;
+            NowFormat = StreamFormat.DescribeRemote(svc, Online.TryGetStream(t.Path));
+            return;
+        }
+        NowFormat = string.Join("  ", new[]
+        {
+            t.SampleRate > 0 ? $"{t.SampleRate / 1000.0:0.#} kHz" : null,
+            t.BitrateKbps is { } k ? $"{k} kbps" : null,
+            t.Codec.ToUpperInvariant(),
+        }.Where(x => x is not null));
+    }
+
+    private void OnTrackReady(TrackRow t)
+    {
+        if (!ReferenceEquals(_pc?.Current, t)) return;
+        UpdateNowFormat(t);
+        if (Online.IsRemote(t.Path) && Waveform is null && Online.TryGetReady(t.Path, out var streamUrl, out _))
+        {
+            var token = _waveCts?.Token ?? CancellationToken.None;
+            _ = LoadWaveformAsync(streamUrl, 0, null, _coverGen, token);
+        }
+    }
+
     private async void OnTrackChanged(TrackRow? t)
     {
         // "Al terminar esta pista": si la pista cambió porque la anterior llegó a su fin (no por un salto manual), pausa.
@@ -639,12 +903,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         NowRating = t is null ? 0 : RatingOf(t);
         NowTitle = t?.Title ?? Loc.T("Nada en reproducción");
         NowArtist = t is null ? "" : string.Join(" - ", new[] { t.Artist, t.Album }.Where(s => !string.IsNullOrEmpty(s)));
-        NowFormat = t is null ? "" : string.Join("  ", new[] { t.SampleRate > 0 ? $"{t.SampleRate / 1000.0:0.#} KHZ" : null, t.BitrateKbps is { } k ? $"{k} KBPS" : null, t.Codec.ToUpperInvariant() }.Where(x => x is not null));
+        UpdateNowFormat(t);
         IsPlaying = _pc?.IsPlaying ?? false;
         Lyrics.SetTrack(t);
         var wgen = _coverGen + 1;   // misma generación que usará la carátula
         Waveform = null;
-        if (t is not null && !Online.IsRemote(t.Path)) _ = LoadWaveformAsync(t, wgen);
+        _waveCts?.Cancel(); _waveCts?.Dispose();
+        _waveCts = new CancellationTokenSource();
+        if (t is not null)
+        {
+            if (!Online.IsRemote(t.Path))
+                _ = LoadWaveformAsync(t.Path, t.CueStartMs, t.CueEndMs, wgen, _waveCts.Token);
+            else if (Online.TryGetReady(t.Path, out var streamUrl, out _))
+                _ = LoadWaveformAsync(streamUrl, 0, null, wgen, _waveCts.Token);
+        }
         SaveState();   // por si la app se cierra de golpe
         if (ShowQueue) RefreshQueue();
         var gen = ++_coverGen;
@@ -655,14 +927,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Cover = bytes is null ? null : new Bitmap(new MemoryStream(bytes));
     }
 
-    private async Task LoadWaveformAsync(TrackRow t, int gen)
+    private async Task LoadWaveformAsync(string pathOrUrl, long cueStartMs, long? cueEndMs, int gen, CancellationToken ct)
     {
         try
         {
-            var start = t.CueStartMs > 0 ? TimeSpan.FromMilliseconds(t.CueStartMs) : (TimeSpan?)null;
-            var end = t.CueEndMs is { } e ? TimeSpan.FromMilliseconds(e) : (TimeSpan?)null;
-            var peaks = await Task.Run(() => Player.Waveform(t.Path, 400, start, end));
-            if (gen != _coverGen) return;
+            var start = cueStartMs > 0 ? TimeSpan.FromMilliseconds(cueStartMs) : (TimeSpan?)null;
+            var end = cueEndMs is { } e ? TimeSpan.FromMilliseconds(e) : (TimeSpan?)null;
+            var peaks = await Task.Run(() => Player.Waveform(pathOrUrl, 400, start, end), ct);
+            if (ct.IsCancellationRequested || gen != _coverGen) return;
             Waveform = peaks.Select(p => (double)p).ToArray();
         }
         catch { /* sin forma de onda: la barra queda lisa */ }
@@ -671,8 +943,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        _waveCts?.Cancel(); _waveCts?.Dispose();
+        _searchCts?.Cancel(); _searchCts?.Dispose();
         SaveState();
         Sound.Persist();
         _player?.Dispose();
+        Accounts.Dispose();
     }
 }

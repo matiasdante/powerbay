@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         AlphaBar.AddHandler(PointerPressedEvent, OnAlpha, RoutingStrategies.Bubble, handledEventsToo: true);
         AlphaBar.AddHandler(PointerMovedEvent, (s, e) => { if (e.GetCurrentPoint(AlphaBar).Properties.IsLeftButtonPressed) OnAlpha(s, e); }, RoutingStrategies.Bubble, handledEventsToo: true);
         DataContextChanged += (_, _) => { if (DataContext is MainViewModel m) m.FocusSearchRequested += () => { SearchBox.Focus(); SearchBox.SelectAll(); }; };
+        SearchBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Vm.RunSearchCommand.Execute(null); e.Handled = true; } };
         SizeChanged += (_, _) => { UpdateQueueLayout(); UpdatePlayerDensity(); };
         Opened += (_, _) => FitToScreen();
     }
@@ -124,10 +125,16 @@ public partial class MainWindow : Window
         enq.Click += (_, _) => Vm.EnqueueTracks(Sel());
         fromList.Click += (_, _) => { if (TrackList.SelectedItem is TrackItem t) Vm.RemoveFromPlaylist(t); };
         tags.Click += async (_, _) => { if (TrackList.SelectedItem is TrackItem t) { if (await new TagEditorWindow(t.Row).ShowDialog<bool>(this)) Vm.Refresh(); } };
-        tracks.Items.Add(next); tracks.Items.Add(enq); tracks.Items.Add(toList); tracks.Items.Add(fromList); tracks.Items.Add(new Separator()); tracks.Items.Add(tags);
+        var sep = new Separator();
+        tracks.Items.Add(next); tracks.Items.Add(enq); tracks.Items.Add(toList); tracks.Items.Add(fromList); tracks.Items.Add(sep); tracks.Items.Add(tags);
         tracks.Opening += (_, _) =>
         {
+            var selected = Sel().ToList();
+            var hasLocal = selected.Any(x => x.Row.Id > 0);
             fromList.IsVisible = Vm.InPlaylist;
+            toList.IsVisible = hasLocal;
+            tags.IsVisible = hasLocal;
+            sep.IsVisible = hasLocal;
             toList.Items.Clear();
             foreach (var p in Vm.PlaylistList())
             {

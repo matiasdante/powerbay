@@ -236,13 +236,15 @@ public class RemoteTrackTests
     {
         var e = new FakeEngine(); var s = new FakeStreams(); var pc = new PlaybackController(e, null, s);
         TrackRow? shown = null; pc.TrackChanged += t => shown = t;
+        TrackRow? ready = null; pc.TrackReady += t => ready = t;
         pc.Play([R("a")]);
-        Assert.Equal("a", shown!.Title); Assert.Null(e.Path);          // mostrada, aún sin abrir
-        pc.Tick(); Assert.Null(e.Path);
+        Assert.Equal("a", shown!.Title); Assert.Null(e.Path); Assert.Null(ready); // mostrada, aún sin abrir
+        pc.Tick(); Assert.Null(e.Path); Assert.Null(ready);
         s.Finish("pbstream://yt/a");
         await Task.Delay(20); pc.Tick();
         Assert.Equal("https://cdn/yt/a", e.Path); Assert.Equal("User-Agent: x", e.Headers);
         Assert.Equal(PlayerState.Playing, e.St);
+        Assert.Equal("a", ready!.Title);
     }
 
     [Fact]

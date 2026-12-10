@@ -223,45 +223,93 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Cuentas: Spotify y TIDAL. Sin sesión se ven las credenciales; con sesión, "Ver mis listas" y "Cerrar sesión". -->
+        <!-- Cuentas: Spotify (OAuth directo) y TIDAL (Device Code estilo cliamp). -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowAccounts}" VerticalScrollBarVisibility="Auto">
-          <ItemsControl ItemsSource="{Binding Accounts.Items}" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,96">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="local:AccountViewModel">
-                <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" Margin="0,0,0,14">
-                  <StackPanel Spacing="10">
-                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" />
+          <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,96">
+            <!-- Spotify -->
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.Spotify}" x:DataType="local:SpotifyAccount">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource SpotifyLogo}" Foreground="{StaticResource SpotifyGreen}" Width="22" Height="22" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
 
-                    <!-- con sesión -->
-                    <StackPanel Spacing="10" IsVisible="{Binding Connected}">
-                      <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <WrapPanel ItemSpacing="10" LineSpacing="10">
-                        <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title, StringFormat='Ver mis listas de {0}'}" />
-                        <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="{Binding Title, StringFormat='Cerrar sesión de {0}'}" />
+                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
+                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de Spotify" />
+                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de Spotify" />
+                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" Height="38" FontSize="13" />
+                  </WrapPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                    <TextBlock Text="Client ID personal (opcional, Web API)" FontWeight="Bold" FontSize="12" />
+                    <TextBox Text="{Binding AdvancedClientId}" Classes="pillbox" PlaceholderText="Redirect URI: http://127.0.0.1:8989/login" />
+                    <Button Classes="pill text" Content="Autorizar Web API" Command="{Binding ConnectWebApiCommand}" Height="36" FontSize="13" HorizontalAlignment="Left" />
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con Spotify" />
+                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                  </WrapPanel>
+                </StackPanel>
+
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
+              </StackPanel>
+            </Border>
+
+            <!-- TIDAL -->
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.Tidal}" x:DataType="local:TidalAccount">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource TidalLogo}" Width="22" Height="22" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+
+                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
+                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de TIDAL" />
+                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de TIDAL" />
+                  </WrapPanel>
+                </StackPanel>
+
+                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
+                  <Border Background="{DynamicResource PowerBayRaised}" CornerRadius="16" Padding="14,10" IsVisible="{Binding HasDeviceCode}">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Código de dispositivo" FontSize="12" Foreground="{DynamicResource PowerBayText2}" />
+                      <WrapPanel ItemSpacing="12" LineSpacing="8">
+                        <SelectableTextBlock Text="{Binding UserCode}" FontSize="26" FontWeight="Bold" FontFeatures="+tnum" VerticalAlignment="Center" />
+                        <Button Classes="pill text" Content="Abrir link.tidal.com" Command="{Binding OpenVerificationUriCommand}" Height="36" FontSize="13" />
                       </WrapPanel>
                     </StackPanel>
+                  </Border>
 
-                    <!-- sin sesión -->
-                    <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
-                      <TextBlock Text="{Binding Help}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
-                      <TextBlock Text="Redirect URI" FontWeight="Bold" FontSize="12" />
-                      <TextBox Text="{Binding RedirectUri, Mode=OneWay}" IsReadOnly="True" Classes="pillbox" />
-                      <StackPanel Spacing="10" IsVisible="{Binding ShowFields}">
-                        <TextBlock Text="Client ID" FontWeight="Bold" FontSize="12" />
-                        <TextBox Text="{Binding ClientId}" Classes="pillbox" PlaceholderText="Client ID" AutomationProperties.Name="{Binding Title, StringFormat='Client ID de {0}'}" />
-                        <TextBlock Text="Client Secret" FontWeight="Bold" FontSize="12" IsVisible="{Binding NeedsSecret}" />
-                        <TextBox Text="{Binding ClientSecret}" PasswordChar="•" Classes="pillbox" PlaceholderText="Client Secret" IsVisible="{Binding NeedsSecret}" AutomationProperties.Name="{Binding Title, StringFormat='Client Secret de {0}'}" />
-                        <Button Classes="pill text" Content="Conectar" Command="{Binding ConnectCommand}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title, StringFormat='Conectar con {0}'}" />
-                      </StackPanel>
-                      <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" HorizontalAlignment="Left" />
-                    </StackPanel>
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con TIDAL" />
+                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" IsVisible="{Binding CanConnect}" Height="38" FontSize="13" />
+                  </WrapPanel>
 
-                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
+                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                    <TextBlock Text="Client ID (opcional)" FontWeight="Bold" FontSize="12" />
+                    <TextBox Text="{Binding AdvancedClientId}" Classes="pillbox" PlaceholderText="Solo si no usás PB_TIDAL_CLIENT_ID ni cliamp" />
+                    <TextBlock Text="Client Secret (opcional)" FontWeight="Bold" FontSize="12" />
+                    <TextBox Text="{Binding AdvancedClientSecret}" PasswordChar="•" Classes="pillbox" PlaceholderText="Opcional" />
+                    <TextBlock Text="Redirect URI (opcional, PKCE)" FontWeight="Bold" FontSize="12" />
+                    <TextBox Text="{Binding AdvancedRedirectUri}" Classes="pillbox" PlaceholderText="http://localhost:8899/callback" />
                   </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                </StackPanel>
+
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </ScrollViewer>
 
         <!-- Visualizador -->
@@ -304,15 +352,21 @@
           </Grid>
         </DockPanel>
 
-        <!-- Listas de la biblioteca -->
+        <!-- Listas de la biblioteca y buscador por fuente -->
         <DockPanel Grid.Row="1" IsVisible="{Binding ShowLibrary}">
-          <!-- WrapPanel: con poco ancho, «En línea» y «+ Carpeta» bajan de línea en vez de salirse -->
-          <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="10" Margin="0,0,0,10">
+          <!-- WrapPanel: con poco ancho, los controles bajan de línea en vez de salirse -->
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="10" Margin="0,0,0,8">
             <Button Classes="pill" Content="&#xE8B1;" Command="{Binding ShuffleAllCommand}" ToolTip.Tip="Reproducir todo al azar" AutomationProperties.Name="Reproducir todo al azar" IsVisible="{Binding !ShowGroups}" />
             <Button Classes="pill" Content="&#xE768;" Command="{Binding PlayAllCommand}" ToolTip.Tip="Reproducir todo" AutomationProperties.Name="Reproducir todo" IsVisible="{Binding !ShowGroups}" />
-            <TextBox Name="SearchBox" Classes="pillbox" Width="270" Text="{Binding SearchText}" PlaceholderText="Buscar…" />
-            <Button Classes="pill text" Content="En línea" Command="{Binding SearchOnlineCommand}" IsVisible="{Binding SearchText.Length}" ToolTip.Tip="Buscar este texto en YouTube y reproducirlo con tu ecualizador" AutomationProperties.Name="Buscar en línea" />
-            <Button Classes="pill text" Name="AddFolderButton" Content="+  Carpeta" IsEnabled="{Binding !Scanning}" ToolTip.Tip="Agregar una carpeta de música" AutomationProperties.Name="Agregar una carpeta de música" />
+            <ComboBox ItemsSource="{Binding SearchSources}" SelectedItem="{Binding SelectedSource}" MinWidth="132" ToolTip.Tip="Fuente de búsqueda" AutomationProperties.Name="Fuente de búsqueda" />
+            <TextBox Name="SearchBox" Classes="pillbox" Width="240" Text="{Binding SearchText}" PlaceholderText="Buscar…" />
+            <Button Classes="pill text" Name="AddFolderButton" Content="+  Carpeta" IsEnabled="{Binding !Scanning}" IsVisible="{Binding IsLocalSource}" ToolTip.Tip="Agregar una carpeta de música" AutomationProperties.Name="Agregar una carpeta de música" />
+          </WrapPanel>
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowSearchFilters}">
+            <ToggleButton Classes="filterpill" Content="Canciones" IsChecked="{Binding IsFilterTracks, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Tracks" />
+            <ToggleButton Classes="filterpill" Content="Álbumes" IsChecked="{Binding IsFilterAlbums, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Albums" IsVisible="{Binding ShowNonTrackFilters}" />
+            <ToggleButton Classes="filterpill" Content="Artistas" IsChecked="{Binding IsFilterArtists, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Artists" IsVisible="{Binding ShowNonTrackFilters}" />
+            <ToggleButton Classes="filterpill" Content="Listas" IsChecked="{Binding IsFilterPlaylists, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Playlists" IsVisible="{Binding ShowNonTrackFilters}" />
           </WrapPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowPlaylistTools}">
             <TextBox Classes="pillbox" Width="270" Text="{Binding NewPlaylistName}" PlaceholderText="Nombre de la nueva lista…" />
@@ -322,7 +376,7 @@
 
           <Grid ColumnDefinitions="*,26">
             <TextBlock Grid.Column="0" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayMuted}"
-                       Text="No hay nada para mostrar.&#10;Usá «+ Carpeta» para escanear tu música." />
+                       Text="{Binding EmptyText}" />
 
             <ListBox Grid.Column="0" Name="TrackList" SelectionMode="Multiple" ItemsSource="{Binding Tracks}" IsVisible="{Binding !ShowGroups}" Background="Transparent">
               <ListBox.ItemTemplate>

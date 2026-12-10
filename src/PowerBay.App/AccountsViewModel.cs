@@ -8,7 +8,7 @@ using PowerBay.Streaming;
 
 namespace PowerBay.App;
 
-/// <summary>Secretos (client secret, refresh tokens) cifrados con DPAPI del usuario de Windows antes de entrar a la base de ajustes.</summary>
+/// <summary>Secretos (sesiones de streaming) cifrados con DPAPI del usuario de Windows antes de entrar a la base de ajustes.</summary>
 static class Vault
 {
     public static string Seal(string s) => Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
@@ -16,70 +16,63 @@ static class Vault
     {
         if (string.IsNullOrEmpty(sealedText)) return null;
         try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(sealedText), null, DataProtectionScope.CurrentUser)); }
-        catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }   // otro usuario o equipo: se pide conectar de nuevo
+        catch (Exception ex) when (ex is CryptographicException or FormatException) { return null; }
     }
 }
 
-/// <summary>
-/// Una cuenta de servicio en Ajustes: campos de credenciales mientras no hay sesión; con sesión, solo "Cerrar sesión".
-/// Las credenciales se validan contra el servicio antes de ocultar los campos.
-/// </summary>
-public abstract partial class AccountViewModel : ObservableObject
+/// <summary>Base común para cuentas de streaming en Ajustes ▸ Cuentas.</summary>
+public abstract partial class AccountViewModel : ObservableObject, IDisposable
 {
-    private readonly SettingsStore _s;
+    protected readonly SettingsStore Settings;
     private readonly string _key;
     private CancellationTokenSource? _cts;
 
-    protected AccountViewModel(SettingsStore s, string key) { _s = s; _key = key; }
+    protected AccountViewModel(SettingsStore s, string key) { Settings = s; _key = key; }
 
     public abstract string Title { get; }
-    public abstract bool NeedsSecret { get; }
-    public abstract string RedirectUri { get; }
-    public abstract string PortalUrl { get; }
-    public abstract string Help { get; }
+    public abstract string Subtitle { get; }
+    public abstract string ConnectLabel { get; }
     public abstract IMusicService Service { get; }
+    public abstract IDirectStreamResolver DirectResolver { get; }
+    public virtual bool IsTidal => false;
 
-    [ObservableProperty] private string _clientId = "";
-    [ObservableProperty] private string _clientSecret = "";
     [ObservableProperty] private bool _connected;
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _user = "";
+    [ObservableProperty] private string _tierLabel = "";
 
-    public bool ShowFields => !Connected && !Busy;
-    public bool ShowSecret => NeedsSecret && ShowFields;
+    public bool CanConnect => !Connected && !Busy;
     public string ConnectedText => Loc.F("Conectado como {0}", User);
-    partial void OnConnectedChanged(bool value) { OnPropertyChanged(nameof(ShowFields)); OnPropertyChanged(nameof(ShowSecret)); }
-    partial void OnBusyChanged(bool value) { OnPropertyChanged(nameof(ShowFields)); OnPropertyChanged(nameof(ShowSecret)); }
+    partial void OnConnectedChanged(bool value) => OnPropertyChanged(nameof(CanConnect));
+    partial void OnBusyChanged(bool value) => OnPropertyChanged(nameof(CanConnect));
     partial void OnUserChanged(string value) => OnPropertyChanged(nameof(ConnectedText));
 
-    /// <summary>Carga las credenciales de la API y, si hay un login previo, comprueba que sigue vivo (sin abrir el navegador).</summary>
-    protected abstract void Apply(string clientId, string secret, string? refresh);
-    /// <summary>Valida las credenciales, pide el login al usuario y devuelve su nombre.</summary>
-    protected abstract Task<string> SignInAsync(Action<string> openBrowser, CancellationToken ct);
-    protected abstract Task<string> WhoAsync(CancellationToken ct);
-    protected abstract void ClearSession();
-    protected void SaveRefresh(string? token)
+    protected void SaveSession(string? json)
     {
-        if (token is null) _s.Set($"{_key}.refresh", ""); else _s.Set($"{_key}.refresh", Vault.Seal(token));
+        if (string.IsNullOrEmpty(json)) Settings.Set($"{_key}.session", "");
+        else Settings.Set($"{_key}.session", Vault.Seal(json));
     }
 
-    /// <summary>Al abrir la app: si quedó una sesión guardada, la retoma y verifica en segundo plano.</summary>
+    protected abstract Task<string> RestoreSessionAsync(string sessionJson, CancellationToken ct);
+    protected abstract Task<string> ConnectInteractiveAsync(Action<string> openBrowser, CancellationToken ct);
+    protected abstract Task SignOutInternalAsync();
+
     public async Task RestoreAsync()
     {
-        var id = _s.Get($"{_key}.clientId") ?? "";
-        var secret = Vault.Open(_s.Get($"{_key}.secret")) ?? "";
-        var refresh = Vault.Open(_s.Get($"{_key}.refresh"));
-        ClientId = id;
-        if (id.Length == 0 || refresh is null || (NeedsSecret && secret.Length == 0)) return;
-        Apply(id, secret, refresh);
+        var session = Vault.Open(Settings.Get($"{_key}.session"));
+        if (string.IsNullOrWhiteSpace(session)) return;
         Busy = true; Message = Loc.T("Comprobando la sesión…");
         try
         {
-            User = await WhoAsync(CancellationToken.None);
-            Connected = true; Message = ""; ClientId = "";
+            User = await RestoreSessionAsync(session, CancellationToken.None);
+            Connected = true; Message = "";
         }
-        catch (Exception ex) { ClearSession(); Message = Loc.T(ex.Message); }
+        catch (Exception ex)
+        {
+            SaveSession(null);
+            Message = Loc.T(ex.Message);
+        }
         finally { Busy = false; }
     }
 
@@ -87,100 +80,218 @@ public abstract partial class AccountViewModel : ObservableObject
     private async Task Connect()
     {
         if (Busy) return;
-        var id = ClientId.Trim(); var secret = ClientSecret.Trim();
-        if (id.Length == 0 || (NeedsSecret && secret.Length == 0)) { Message = Loc.T(NeedsSecret ? "Completá el Client ID y el Client Secret." : "Completá el Client ID."); return; }
-        Busy = true; Message = Loc.T("Validando y abriendo el navegador… autorizá la app y volvé acá.");
-        _cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        Busy = true;
+        Message = Loc.T("Abriendo el navegador para autorizar…");
+        _cts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         try
         {
-            Apply(id, secret, null);
-            var who = await SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), _cts.Token);
-            _s.Set($"{_key}.clientId", id);
-            if (NeedsSecret) _s.Set($"{_key}.secret", Vault.Seal(secret));
-            User = who; Connected = true; Message = "";
-            ClientId = ""; ClientSecret = "";
+            User = await ConnectInteractiveAsync(OpenBrowser, _cts.Token);
+            Connected = true;
+            Message = "";
+            OnConnectedSuccess?.Invoke();
         }
-        catch (OperationCanceledException) { ClearSession(); Message = Loc.T("Se canceló o venció el tiempo de espera."); }
-        catch (Exception ex) { ClearSession(); Message = Loc.T(ex.Message); }
+        catch (OperationCanceledException) { Message = Loc.T("Se canceló o venció el tiempo de espera."); }
+        catch (Exception ex) { Message = Loc.T(ex.Message); }
         finally { Busy = false; _cts?.Dispose(); _cts = null; }
     }
+
+    public Action? OnConnectedSuccess { get; set; }
 
     [RelayCommand] private void Cancel() => _cts?.Cancel();
 
     [RelayCommand]
-    private void Logout()
+    private async Task Logout()
     {
-        ClearSession();
-        foreach (var k in new[] { "clientId", "secret", "refresh" }) _s.Set($"{_key}.{k}", "");
-        Connected = false; User = ""; ClientId = ""; ClientSecret = ""; Message = "";
+        await SignOutInternalAsync();
+        SaveSession(null);
+        Connected = false; User = ""; TierLabel = ""; Message = "";
     }
+
+    protected static void OpenBrowser(string url) =>
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+    public abstract void Dispose();
 }
 
-public sealed class SpotifyAccount : AccountViewModel
+public sealed partial class SpotifyAccount : AccountViewModel
 {
     private readonly SpotifyApi _api;
-    public SpotifyAccount(SettingsStore s, HttpClient http) : base(s, "spotify")
+
+    [ObservableProperty] private bool _showAdvanced;
+    [ObservableProperty] private string _advancedClientId = "";
+
+    public SpotifyAccount(SettingsStore s) : base(s, "spotify")
     {
-        _api = new SpotifyApi(http);
-        _api.RefreshTokenChanged += SaveRefresh;
+        _api = new SpotifyApi(() => Settings.Get("sidecar.spotify.path"));
+        _api.SessionChanged += SaveSession;
+        AdvancedClientId = Settings.Get("spotify.webClientId") ?? "";
     }
+
     public override string Title => "Spotify";
-    public override bool NeedsSecret => true;
-    public override string RedirectUri => SpotifyApi.RedirectUri;
-    public override string PortalUrl => "https://developer.spotify.com/dashboard";
-    public override string Help => Loc.T("Creá una app en el panel de Spotify, agregá este Redirect URI y pegá acá su Client ID y Client Secret.");
+    public override string Subtitle => Loc.T("Audio directo Ogg Vorbis (requiere Premium; cuentas gratuitas usan YouTube) y letras sincronizadas.");
+    public override string ConnectLabel => Loc.T("Conectar con Spotify");
     public override IMusicService Service => _api;
-    protected override void Apply(string id, string secret, string? refresh) => _api.Configure(id, secret, refresh);
-    protected override async Task<string> SignInAsync(Action<string> openBrowser, CancellationToken ct)
+    public override IDirectStreamResolver DirectResolver => _api;
+
+    [RelayCommand] private void ToggleAdvanced() => ShowAdvanced = !ShowAdvanced;
+
+    [RelayCommand]
+    private async Task ConnectWebApi()
     {
-        await _api.ValidateCredentialsAsync(ct);
-        await _api.SignInAsync(openBrowser, ct);
-        return await _api.MeAsync(ct);
+        var cid = AdvancedClientId.Trim();
+        if (string.IsNullOrEmpty(cid))
+        {
+            Settings.Set("spotify.webClientId", "");
+            Message = Loc.T("Pegá un Client ID personal de Spotify (Redirect URI: http://127.0.0.1:8989/login).");
+            return;
+        }
+        if (Busy) return;
+        Busy = true;
+        Message = Loc.T("Abriendo el navegador para autorizar Web API de Spotify…");
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        try
+        {
+            await _api.SignInWebApiAsync(cid, OpenBrowser, cts.Token);
+            Settings.Set("spotify.webClientId", cid);
+            Message = Loc.T("Web API personal de Spotify conectada.");
+        }
+        catch (Exception ex) { Message = Loc.T(ex.Message); }
+        finally { Busy = false; }
     }
-    protected override Task<string> WhoAsync(CancellationToken ct) => _api.MeAsync(ct);
-    protected override void ClearSession() => _api.SignOut();
+
+    protected override async Task<string> RestoreSessionAsync(string sessionJson, CancellationToken ct)
+    {
+        var user = await _api.RestoreAsync(sessionJson, ct);
+        UpdateTier();
+        return user;
+    }
+
+    protected override async Task<string> ConnectInteractiveAsync(Action<string> openBrowser, CancellationToken ct)
+    {
+        var user = await _api.SignInAsync(openBrowser, ct);
+        UpdateTier();
+        return user;
+    }
+
+    private void UpdateTier()
+    {
+        TierLabel = string.Equals(_api.Tier, "free", StringComparison.OrdinalIgnoreCase)
+            ? Loc.T("Cuenta gratuita · Audio vía YouTube")
+            : Loc.T("Premium · Audio directo");
+    }
+
+    protected override Task SignOutInternalAsync() => _api.SignOutAsync();
+    public override void Dispose() => _api.Dispose();
 }
 
-public sealed class TidalAccount : AccountViewModel
+public sealed partial class TidalAccount : AccountViewModel
 {
     private readonly TidalApi _api;
-    public TidalAccount(SettingsStore s, HttpClient http) : base(s, "tidal")
+
+    [ObservableProperty] private string _userCode = "";
+    [ObservableProperty] private string _verificationUri = "";
+    [ObservableProperty] private bool _showAdvanced;
+    [ObservableProperty] private string _advancedClientId = "";
+    [ObservableProperty] private string _advancedClientSecret = "";
+    [ObservableProperty] private string _advancedRedirectUri = "";
+
+    public bool HasDeviceCode => !string.IsNullOrEmpty(UserCode);
+    partial void OnUserCodeChanged(string value) => OnPropertyChanged(nameof(HasDeviceCode));
+
+    public TidalAccount(SettingsStore s) : base(s, "tidal")
     {
-        _api = new TidalApi(http);
-        _api.RefreshTokenChanged += SaveRefresh;
+        _api = new TidalApi(() => Settings.Get("sidecar.tidal.path"));
+        _api.SessionChanged += SaveSession;
+        AdvancedClientId = Settings.Get("tidal.clientId") ?? "";
+        AdvancedClientSecret = Vault.Open(Settings.Get("tidal.secret")) ?? "";
+        AdvancedRedirectUri = Settings.Get("tidal.redirectUri") ?? "";
     }
+
     public override string Title => "TIDAL";
-    public override bool NeedsSecret => false;   // TIDAL usa PKCE: el Client ID alcanza
-    public override string RedirectUri => TidalApi.RedirectUri;
-    public override string PortalUrl => "https://developer.tidal.com/dashboard";
-    public override string Help => Loc.T("Creá una app en el panel de TIDAL, agregá este Redirect URI y pegá su Client ID. El login se hace en el navegador.");
+    public override string Subtitle => Loc.T("Conexión por código de dispositivo (link.tidal.com), streaming FLAC Hi-Res/Lossless y letras.");
+    public override string ConnectLabel => Loc.T("Conectar con TIDAL");
     public override IMusicService Service => _api;
-    protected override void Apply(string id, string secret, string? refresh) => _api.Configure(id, refresh);
-    protected override async Task<string> SignInAsync(Action<string> openBrowser, CancellationToken ct)
+    public override IDirectStreamResolver DirectResolver => _api;
+    public override bool IsTidal => true;
+
+    [RelayCommand] private void ToggleAdvanced() => ShowAdvanced = !ShowAdvanced;
+    [RelayCommand] private void OpenVerificationUri() { if (!string.IsNullOrEmpty(VerificationUri)) OpenBrowser(VerificationUri); }
+
+    protected override async Task<string> RestoreSessionAsync(string sessionJson, CancellationToken ct)
     {
-        await _api.SignInAsync(openBrowser, ct);
-        return await _api.MeAsync(ct);
+        var user = await _api.RestoreAsync(sessionJson, ct);
+        TierLabel = Loc.T("Hi-Res / Lossless · Audio directo");
+        return user;
     }
-    protected override Task<string> WhoAsync(CancellationToken ct) => _api.MeAsync(ct);
-    protected override void ClearSession() => _api.SignOut();
+
+    protected override async Task<string> ConnectInteractiveAsync(Action<string> openBrowser, CancellationToken ct)
+    {
+        var cid = AdvancedClientId.Trim();
+        var sec = AdvancedClientSecret.Trim();
+        var ruri = AdvancedRedirectUri.Trim();
+        if (string.IsNullOrEmpty(cid)) Settings.Set("tidal.clientId", "");
+        if (string.IsNullOrEmpty(sec)) Settings.Set("tidal.secret", "");
+        if (string.IsNullOrEmpty(ruri)) Settings.Set("tidal.redirectUri", "");
+
+        var code = await _api.StartDeviceAuthAsync(
+            string.IsNullOrEmpty(cid) ? null : cid,
+            string.IsNullOrEmpty(sec) ? null : sec,
+            string.IsNullOrEmpty(ruri) ? null : ruri,
+            ct);
+        UserCode = code.UserCode;
+        VerificationUri = code.VerificationUri;
+        Message = string.IsNullOrEmpty(code.UserCode)
+            ? Loc.T("Autorizá TIDAL en el navegador que se abrió…")
+            : Loc.F("Ingresá el código {0} en TIDAL para autorizar.", code.UserCode);
+        openBrowser(code.VerificationUri);
+        try
+        {
+            var user = await _api.WaitForDeviceAuthAsync(code, ct);
+            if (!string.IsNullOrEmpty(cid)) Settings.Set("tidal.clientId", cid);
+            if (!string.IsNullOrEmpty(sec)) Settings.Set("tidal.secret", Vault.Seal(sec));
+            if (!string.IsNullOrEmpty(ruri)) Settings.Set("tidal.redirectUri", ruri);
+            TierLabel = Loc.T("Hi-Res / Lossless · Audio directo");
+            return user;
+        }
+        finally
+        {
+            UserCode = "";
+            VerificationUri = "";
+        }
+    }
+
+    protected override Task SignOutInternalAsync() => _api.SignOutAsync();
+    public override void Dispose() => _api.Dispose();
 }
 
 /// <summary>Las cuentas de streaming de la app (pantalla Menú ▸ Cuentas).</summary>
-public sealed class AccountsViewModel
+public sealed class AccountsViewModel : IDisposable
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     public SpotifyAccount Spotify { get; }
     public TidalAccount Tidal { get; }
 
     public AccountsViewModel(SettingsStore s)
     {
-        Spotify = new SpotifyAccount(s, Http);
-        Tidal = new TidalAccount(s, Http);
+        Spotify = new SpotifyAccount(s);
+        Tidal = new TidalAccount(s);
         _ = Spotify.RestoreAsync();
         _ = Tidal.RestoreAsync();
     }
 
     public IReadOnlyList<AccountViewModel> Items => [Spotify, Tidal];
+    public IEnumerable<IMusicService> Connected => Items.Where(a => a.Connected).Select(a => a.Service);
+    public IReadOnlyList<IDirectStreamResolver> DirectResolvers => [Spotify.DirectResolver, Tidal.DirectResolver];
 
-    public IEnumerable<IMusicService> Connected => new AccountViewModel[] { Spotify, Tidal }.Where(a => a.Connected).Select(a => a.Service);
+    public IMusicService? ServiceOf(string id) => id switch
+    {
+        "spotify" => Spotify.Service,
+        "tidal" => Tidal.Service,
+        _ => null,
+    };
+
+    public void Dispose()
+    {
+        Spotify.Dispose();
+        Tidal.Dispose();
+    }
 }
