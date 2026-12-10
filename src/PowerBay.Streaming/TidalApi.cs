@@ -133,8 +133,12 @@ public sealed class TidalApi(HttpClient http) : IMusicService
         var byId = new Dictionary<string, RemoteTrack>();
         foreach (var chunk in ids.Distinct().Chunk(20))
         {
-            using var d = await GetAsync($"/tracks?countryCode={_country}&include=artists,albums&filter[id]={string.Join(",", chunk)}", ct);
-            foreach (var t in ParseTracks(d.RootElement)) byId[t.Id] = t;
+            var url = $"/tracks?countryCode={_country}&filter[id]={string.Join(",", chunk)}&include=artists,albums";
+            JsonDocument d;
+            // Las portadas viajan en albums.coverArt; si TIDAL rechaza ese include, se sigue sin miniaturas en vez de perder la lista.
+            try { d = await GetAsync(url + ",albums.coverArt", ct); }
+            catch (ServiceException) { d = await GetAsync(url, ct); }
+            using (d) foreach (var t in ParseTracks(d.RootElement)) byId[t.Id] = t;
         }
         return ids.Where(byId.ContainsKey).Select(i => byId[i]).ToList();
     }
@@ -151,6 +155,7 @@ public sealed class TidalApi(HttpClient http) : IMusicService
     public static IReadOnlyList<RemoteTrack> ParseTracks(JsonElement doc)
     {
         var artists = new Dictionary<string, string>(); var albums = new Dictionary<string, string>();
+        var albumCover = new Dictionary<string, string>(); var artworks = new Dictionary<string, string>();
         if (doc.TryGetProperty("included", out var inc) && inc.ValueKind == JsonValueKind.Array)
             foreach (var e in inc.EnumerateArray())
             {
@@ -158,7 +163,11 @@ public sealed class TidalApi(HttpClient http) : IMusicService
                 switch (Str(e, "type"))
                 {
                     case "artists" when Str(a, "name") is { } n: artists[id] = n; break;
-                    case "albums" when Str(a, "title") is { } t: albums[id] = t; break;
+                    case "albums" when Str(a, "title") is { } t:
+                        albums[id] = t;
+                        if (Related(e, "coverArt").FirstOrDefault() is { } art) albumCover[id] = art;
+                        break;
+                    case "artworks" when PickImage(a) is { } href: artworks[id] = href; break;
                 }
             }
         var res = new List<RemoteTrack>();
@@ -170,9 +179,21 @@ public sealed class TidalApi(HttpClient http) : IMusicService
             if (!string.IsNullOrEmpty(version)) title += $" ({version})";
             var names = Related(t, "artists").Select(i => artists.GetValueOrDefault(i)).Where(s => !string.IsNullOrEmpty(s));
             var album = Related(t, "albums").Select(i => albums.GetValueOrDefault(i)).FirstOrDefault(s => !string.IsNullOrEmpty(s));
-            res.Add(new RemoteTrack("tidal", id, title, string.Join(", ", names), album, DurationMs(Str(a, "duration")), Str(a, "isrc"), null));
+            var cover = Related(t, "albums").Select(i => albumCover.TryGetValue(i, out var art) ? artworks.GetValueOrDefault(art) : null).FirstOrDefault(s => s is not null);
+            res.Add(new RemoteTrack("tidal", id, title, string.Join(", ", names), album, DurationMs(Str(a, "duration")), Str(a, "isrc"), cover));
         }
         return res;
+    }
+
+    /// <summary>De attributes.files de una portada: la más chica que llega a 160 px (las miniaturas se muestran a 128), o la más grande disponible.</summary>
+    public static string? PickImage(JsonElement artwork)
+    {
+        if (!artwork.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return null;
+        var all = files.EnumerateArray()
+            .Select(f => (Href: Str(f, "href"), W: f.TryGetProperty("meta", out var m) && m.TryGetProperty("width", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetInt32() : 0))
+            .Where(f => f.Href is not null).ToList();
+        var fit = all.Where(f => f.W >= 160).OrderBy(f => f.W).FirstOrDefault();
+        return fit.Href ?? all.OrderByDescending(f => f.W).FirstOrDefault().Href;
     }
 
     private static IEnumerable<string> Related(JsonElement resource, string rel) =>
