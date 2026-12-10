@@ -9,6 +9,8 @@ falla si no encuentra esa sección).
 
 ## [Sin publicar]
 
+## [0.2.2] - 2026-12-09
+
 ### Añadido
 - Aviso de versión nueva al iniciar: consulta `releases/latest` sin bloquear la interfaz y pregunta «¿Desea actualizar?» con **Sí** (descarga el instalador, verifica su SHA-256 y lo ejecuta), **No** (no vuelve a preguntar por esa versión) y **Ver cambios** (abre las notas del release). Se desactiva con `POWERBAY_NO_UPDATE_CHECK=1`.
 - Botones **Biblioteca de Spotify** y **Biblioteca de TIDAL** junto al título de Biblioteca; aparecen una vez vinculada la cuenta (@Lostdou).
@@ -22,6 +24,7 @@ falla si no encuentra esa sección).
 - Tras instalar y abrir PowerBay desde el instalador, las pistas en línea decían que faltaba `yt-dlp` hasta reiniciar la app: ahora la app y el proceso de `yt-dlp` no heredan la carpeta de trabajo del instalador, se reintenta si Windows todavía no libera el `.exe` recién copiado y el instalador avisa si no pudo copiarlo.
 - Carga de las playlists de Spotify mucho más rápida; las canciones guardadas («Me gusta») ya cargan (@Lostdou, #4).
 - Interfaz adaptable a ventanas chicas (@Lostdou).
+- Las pistas de TIDAL ahora muestran su miniatura de portada.
 
 ## [0.2.1] - 2026-12-08
 
@@ -52,7 +55,8 @@ Primera versión pública.
 - Teclas multimedia, SMTC, bandeja del sistema y temas Oscuro, AMOLED y Claro con acentos.
 - Instalador en línea (Inno Setup) que descarga librerías nativas, runtime de C++ y .NET 10 y `yt-dlp`; release firmado desde GitHub Actions.
 
-[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.2.1...HEAD
+[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/matiasdante/powerbay/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/matiasdante/powerbay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/matiasdante/powerbay/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/matiasdante/powerbay/compare/v0.1.0...v0.1.1
