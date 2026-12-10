@@ -144,6 +144,8 @@ jobs:
           Write-Host "Firma del instalador: $($sig.Status) / $($sig.SignerCertificate.Subject)"
 
           # Registro de cambios: la sección de esta versión de CHANGELOG.md. Sin ella no se publica (el changelog se escribe antes del tag).
+          # $LASTEXITCODE llega sin valor (no 0) si el script termina sin 'exit': hay que fijarlo antes o `-ne 0` da siempre verdadero.
+          $global:LASTEXITCODE = 0
           $changelog = & ./tools/changelog-section.ps1 -Version $version
           if ($LASTEXITCODE -ne 0 -or -not $changelog) { throw "CHANGELOG.md necesita una sección '## [$version]' antes de publicar el release." }
 
