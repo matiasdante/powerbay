@@ -6,7 +6,10 @@ Todos enlazados dinámicamente (DLL junto al ejecutable); se pueden reemplazar p
 |---|---|---|
 | FFmpeg (libavcodec/format/util, swresample) | decodificación | LGPL-2.1+ (build de vcpkg sin GPL) |
 | OpenSSL 3 (libssl/libcrypto) | HTTPS del core (streams en línea); certificados raíz del almacén de Windows | Apache-2.0 |
-| yt-dlp (opcional, `tools\yt-dlp.exe`, no se versiona) | resolver la URL de audio de pistas en línea; se ejecuta como proceso aparte | Unlicense |
+| yt-dlp (opcional, `tools\yt-dlp.exe`, no se versiona) | respaldo y búsqueda directa en YouTube; se ejecuta como proceso aparte | Unlicense |
+| pb-tidal (`tools\pb-tidal.exe`, compilado desde `sidecars/pb-tidal`) | sidecar Rust para TIDAL (Device Code, catálogo, FLAC/AAC y letras); usa `tokio`, `reqwest`, `rustls`, `quick-xml` | MIT / Apache-2.0 |
+| pb-spotify (`tools\pb-spotify.exe`, compilado desde `sidecars/pb-spotify`) | sidecar Rust para Spotify (OAuth, streaming Ogg Vorbis y letras); usa `librespot` 0.8 (`librespot-core`, `librespot-audio`, `librespot-metadata`), `tokio`, `reqwest` | MIT |
+| LRCLIB (`https://lrclib.net`) | consulta HTTP de letras sincronizadas LRC y planas como respaldo | MIT (API pública) |
 | soxr | remuestreo | LGPL-2.1+ |
 | projectM 4.x (+ projectm-eval) | visualizador MilkDrop | LGPL-2.1 (projectM-eval: MIT-like) |
 | GLEW | carga de funciones OpenGL | Modified BSD / MIT |
