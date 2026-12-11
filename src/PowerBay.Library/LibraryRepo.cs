@@ -100,6 +100,10 @@ public sealed class LibraryRepo(LibraryDb db)
         SELECT f.id, f.name, COUNT(t.id), f.path FROM folders f JOIN tracks t ON t.folder_id=f.id GROUP BY f.id ORDER BY f.path COLLATE NOCASE
         """);
 
+    public GroupRow? Folder(long id) => Groups("""
+        SELECT f.id, f.name, (SELECT COUNT(*) FROM tracks t WHERE t.folder_id=f.id), f.path FROM folders f WHERE f.id=@i
+        """, ("@i", id)).FirstOrDefault();
+
     public int TrackCount() => Convert.ToInt32(Scalar("SELECT COUNT(*) FROM tracks"));
 
     public void RecordPlay(long trackId) =>

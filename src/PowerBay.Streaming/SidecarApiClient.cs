@@ -58,6 +58,33 @@ internal sealed class SidecarApiClient(ISidecarTransport transport, string servi
         return res;
     }
 
+    public async Task<IReadOnlyList<RemoteAlbum>> SavedAlbumsAsync(CancellationToken ct)
+    {
+        using var doc = await GetJsonAsync("/library/albums", ct);
+        return ParseAlbums(doc.RootElement);
+    }
+
+    public async Task<IReadOnlyList<RemoteArtist>> SavedArtistsAsync(CancellationToken ct)
+    {
+        using var doc = await GetJsonAsync("/library/artists", ct);
+        return ParseArtists(doc.RootElement);
+    }
+
+    public static string PagedEndpoint(string path, int offset, int limit) =>
+        $"{path}?offset={Math.Max(0, offset)}&limit={Math.Clamp(limit, 1, 50)}";
+
+    public async Task<TrackPage> TrackPageFromAsync(string endpoint, int offset, int limit, CancellationToken ct)
+    {
+        using var doc = await GetJsonAsync(endpoint, ct);
+        var root = doc.RootElement;
+        var tracks = ParseTracks(root, "tracks");
+        var actualOffset = Int(root, "offset") ?? Math.Max(0, offset);
+        var actualLimit = Int(root, "limit") ?? Math.Clamp(limit, 1, 50);
+        var total = Int(root, "total") ?? (actualOffset + tracks.Count);
+        var hasMore = Bool(root, "hasMore") ?? ((actualOffset + tracks.Count) < total && tracks.Count > 0);
+        return new TrackPage(tracks, total, actualOffset, actualLimit, hasMore);
+    }
+
     public async Task<IReadOnlyList<RemoteTrack>> TracksFromAsync(string endpoint, CancellationToken ct)
     {
         using var doc = await GetJsonAsync(endpoint, ct);
@@ -172,4 +199,5 @@ internal sealed class SidecarApiClient(ISidecarTransport transport, string servi
     public static int? Int(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var x) ? x : null;
     public static long? Long(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var x) ? x : null;
     public static double? Double(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+    public static bool? Bool(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) ? v.GetBoolean() : null;
 }

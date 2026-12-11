@@ -121,6 +121,16 @@ pub struct PlaylistDto {
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrackPageDto {
+    pub tracks: Vec<TrackDto>,
+    pub total: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchDto {
     pub tracks: Vec<TrackDto>,
     pub albums: Vec<AlbumDto>,
@@ -565,32 +575,74 @@ impl TidalClient {
         Ok(list)
     }
 
-    pub async fn liked_tracks(&self, session: &mut TidalSession) -> Result<Vec<TrackDto>, String> {
+    pub async fn liked_albums(&self, session: &mut TidalSession) -> Result<Vec<AlbumDto>, String> {
         self.ensure_fresh(session).await?;
         let uid = session.user_id.ok_or("No se conoce el userId de TIDAL.")?;
         let val = self
-            .get_json(session, &format!("/users/{uid}/favorites/tracks"), &[("limit", "250")])
+            .get_json(session, &format!("/users/{uid}/favorites/albums"), &[("limit", "50")])
             .await?;
-        Ok(parse_wrapped_tracks(&val))
+        let mut list = Vec::new();
+        if let Some(items) = val.get("items").and_then(Value::as_array) {
+            for e in items {
+                let obj = e.get("item").filter(|i| i.is_object()).unwrap_or(e);
+                if let Some(dto) = parse_album(obj) {
+                    list.push(dto);
+                }
+            }
+        }
+        Ok(list)
     }
 
-    pub async fn playlist_tracks(&self, session: &mut TidalSession, id: &str) -> Result<Vec<TrackDto>, String> {
+    pub async fn liked_artists(&self, session: &mut TidalSession) -> Result<Vec<ArtistDto>, String> {
+        self.ensure_fresh(session).await?;
+        let uid = session.user_id.ok_or("No se conoce el userId de TIDAL.")?;
+        let val = self
+            .get_json(session, &format!("/users/{uid}/favorites/artists"), &[("limit", "50")])
+            .await?;
+        let mut list = Vec::new();
+        if let Some(items) = val.get("items").and_then(Value::as_array) {
+            for e in items {
+                let obj = e.get("item").filter(|i| i.is_object()).unwrap_or(e);
+                if let Some(dto) = parse_artist(obj) {
+                    list.push(dto);
+                }
+            }
+        }
+        Ok(list)
+    }
+
+    pub async fn liked_tracks(&self, session: &mut TidalSession, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
+        self.ensure_fresh(session).await?;
+        let uid = session.user_id.ok_or("No se conoce el userId de TIDAL.")?;
+        let lim = limit.clamp(1, 50);
+        let (lim_s, off_s) = (lim.to_string(), offset.to_string());
+        let val = self
+            .get_json(session, &format!("/users/{uid}/favorites/tracks"), &[("limit", &lim_s), ("offset", &off_s)])
+            .await?;
+        Ok(parse_track_page(&val, offset, lim))
+    }
+
+    pub async fn playlist_tracks(&self, session: &mut TidalSession, id: &str, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
         if id == "liked" {
-            return self.liked_tracks(session).await;
+            return self.liked_tracks(session, offset, limit).await;
         }
         self.ensure_fresh(session).await?;
+        let lim = limit.clamp(1, 50);
+        let (lim_s, off_s) = (lim.to_string(), offset.to_string());
         let val = self
-            .get_json(session, &format!("/playlists/{id}/items"), &[("limit", "250")])
+            .get_json(session, &format!("/playlists/{id}/items"), &[("limit", &lim_s), ("offset", &off_s)])
             .await?;
-        Ok(parse_wrapped_tracks(&val))
+        Ok(parse_track_page(&val, offset, lim))
     }
 
-    pub async fn album_tracks(&self, session: &mut TidalSession, id: &str) -> Result<Vec<TrackDto>, String> {
+    pub async fn album_tracks(&self, session: &mut TidalSession, id: &str, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
         self.ensure_fresh(session).await?;
+        let lim = limit.clamp(1, 50);
+        let (lim_s, off_s) = (lim.to_string(), offset.to_string());
         let val = self
-            .get_json(session, &format!("/albums/{id}/items"), &[("limit", "250")])
+            .get_json(session, &format!("/albums/{id}/items"), &[("limit", &lim_s), ("offset", &off_s)])
             .await?;
-        Ok(parse_wrapped_tracks(&val))
+        Ok(parse_track_page(&val, offset, lim))
     }
 
     pub async fn artist_tracks(&self, session: &mut TidalSession, id: &str) -> Result<Vec<TrackDto>, String> {
@@ -1217,6 +1269,17 @@ pub fn parse_search_response(val: &Value) -> SearchDto {
     }
 }
 
+pub fn parse_track_page(val: &Value, offset: usize, limit: usize) -> TrackPageDto {
+    let tracks = parse_wrapped_tracks(val);
+    let total = val
+        .get("totalNumberOfItems")
+        .and_then(Value::as_u64)
+        .map(|n| n as usize)
+        .unwrap_or_else(|| offset + tracks.len());
+    let has_more = (offset + tracks.len()) < total && !tracks.is_empty();
+    TrackPageDto { tracks, total, offset, limit, has_more }
+}
+
 fn parse_wrapped_tracks(val: &Value) -> Vec<TrackDto> {
     val.get("items")
         .and_then(Value::as_array)
@@ -1658,5 +1721,28 @@ mod tests {
         assert_eq!(urls[1], "https://sp-fa.audio.tidal.com/tracks/42/0.mp4?token=a&sig=b");
         assert_eq!(urls[2], "https://sp-fa.audio.tidal.com/tracks/42/2000.mp4?token=a&sig=b");
         assert_eq!(urls[3], "https://sp-fa.audio.tidal.com/tracks/42/4000.mp4?token=a&sig=b");
+    }
+
+    #[test]
+    fn parses_track_page_with_total_and_has_more() {
+        let json = serde_json::json!({
+            "totalNumberOfItems": 88,
+            "items": [
+                { "item": { "id": 1, "title": "A", "duration": 100, "artist": { "name": "Art" } } },
+                { "item": { "id": 2, "title": "B", "duration": 120, "artist": { "name": "Art" } } }
+            ]
+        });
+        let p1 = parse_track_page(&json, 50, 50);
+        assert_eq!(p1.tracks.len(), 2);
+        assert_eq!(p1.total, 88);
+        assert_eq!(p1.offset, 50);
+        assert_eq!(p1.limit, 50);
+        assert!(p1.has_more);
+
+        let p2 = parse_track_page(&serde_json::json!({ "totalNumberOfItems": 52, "items": [
+            { "item": { "id": 1, "title": "A", "duration": 100, "artist": { "name": "Art" } } },
+            { "item": { "id": 2, "title": "B", "duration": 120, "artist": { "name": "Art" } } }
+        ] }), 50, 50);
+        assert!(!p2.has_more);
     }
 }

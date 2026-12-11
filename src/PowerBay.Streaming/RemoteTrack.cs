@@ -30,6 +30,8 @@ public sealed record RemotePlaylist(string Service, string Id, string Name, stri
 /// <summary>Una lista de un servicio (playlist o "me gusta"). <see cref="Id"/> = "liked" para las canciones guardadas.</summary>
 public sealed record RemoteList(string Id, string Name, int Count, string? CoverUrl = null);
 
+public sealed record TrackPage(IReadOnlyList<RemoteTrack> Tracks, int Total, int Offset, int Limit, bool HasMore);
+
 public enum SearchFilter { Tracks, Albums, Artists, Playlists }
 
 public sealed record SearchResults(
@@ -51,10 +53,24 @@ public interface IMusicService
     bool SignedIn { get; }
     Task<SearchResults> SearchAsync(string query, SearchFilter filter = SearchFilter.Tracks, CancellationToken ct = default);
     Task<IReadOnlyList<RemoteList>> ListsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<RemoteAlbum>> SavedAlbumsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteAlbum>>([]);
+    Task<IReadOnlyList<RemoteArtist>> SavedArtistsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteArtist>>([]);
     Task<IReadOnlyList<RemoteTrack>> ListTracksAsync(string listId, CancellationToken ct = default);
+    Task<TrackPage> ListTracksPageAsync(string listId, int offset = 0, int limit = 50, CancellationToken ct = default) =>
+        SliceDefaultPageAsync(ListTracksAsync(listId, ct), offset, limit);
     Task<IReadOnlyList<RemoteTrack>> AlbumTracksAsync(string albumId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteTrack>>([]);
+    Task<TrackPage> AlbumTracksPageAsync(string albumId, int offset = 0, int limit = 50, CancellationToken ct = default) =>
+        SliceDefaultPageAsync(AlbumTracksAsync(albumId, ct), offset, limit);
     Task<IReadOnlyList<RemoteTrack>> ArtistTracksAsync(string artistId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteTrack>>([]);
     Task<RemoteLyrics?> LyricsAsync(string trackId, CancellationToken ct = default) => Task.FromResult<RemoteLyrics?>(null);
+
+    private static async Task<TrackPage> SliceDefaultPageAsync(Task<IReadOnlyList<RemoteTrack>> allTask, int offset, int limit)
+    {
+        var all = await allTask;
+        var lim = Math.Clamp(limit, 1, 50);
+        var page = all.Skip(offset).Take(lim).ToList();
+        return new TrackPage(page, all.Count, offset, lim, offset + page.Count < all.Count);
+    }
 }
 
 /// <summary>Un resultado de búsqueda de audio (p. ej. un video de YouTube).</summary>

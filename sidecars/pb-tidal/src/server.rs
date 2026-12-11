@@ -333,26 +333,43 @@ async fn dispatch(
             }))
             .await
         }
-        ("GET", "/library/tracks") => {
+        ("GET", "/library/albums") => {
             with_session(state, |client, sess| Box::pin(async move {
-                let res = client.liked_tracks(sess).await?;
-                Ok(json!({ "tracks": res }))
+                let res = client.liked_albums(sess).await?;
+                Ok(json!({ "albums": res }))
+            }))
+            .await
+        }
+        ("GET", "/library/artists") => {
+            with_session(state, |client, sess| Box::pin(async move {
+                let res = client.liked_artists(sess).await?;
+                Ok(json!({ "artists": res }))
+            }))
+            .await
+        }
+        ("GET", "/library/tracks") => {
+            let (offset, limit) = parse_page_params(&query);
+            with_session(state, |client, sess| Box::pin(async move {
+                let res = client.liked_tracks(sess, offset, limit).await?;
+                Ok(serde_json::to_value(res).unwrap())
             }))
             .await
         }
         ("GET", p) if p.starts_with("/playlists/") && p.ends_with("/tracks") => {
             let id = p.trim_start_matches("/playlists/").trim_end_matches("/tracks").to_string();
+            let (offset, limit) = parse_page_params(&query);
             with_session(state, |client, sess| Box::pin(async move {
-                let res = client.playlist_tracks(sess, &id).await?;
-                Ok(json!({ "tracks": res }))
+                let res = client.playlist_tracks(sess, &id, offset, limit).await?;
+                Ok(serde_json::to_value(res).unwrap())
             }))
             .await
         }
         ("GET", p) if p.starts_with("/albums/") && p.ends_with("/tracks") => {
             let id = p.trim_start_matches("/albums/").trim_end_matches("/tracks").to_string();
+            let (offset, limit) = parse_page_params(&query);
             with_session(state, |client, sess| Box::pin(async move {
-                let res = client.album_tracks(sess, &id).await?;
-                Ok(json!({ "tracks": res }))
+                let res = client.album_tracks(sess, &id, offset, limit).await?;
+                Ok(serde_json::to_value(res).unwrap())
             }))
             .await
         }
@@ -522,6 +539,12 @@ async fn serve_stream(state: &Arc<AppState>, id: &str, range_hdr: Option<&str>) 
         ],
         body: audio.data,
     }
+}
+
+pub fn parse_page_params(query: &HashMap<String, String>) -> (usize, usize) {
+    let offset = query.get("offset").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+    let limit = query.get("limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 50);
+    (offset, limit)
 }
 
 pub fn parse_query(raw: Option<&str>) -> HashMap<String, String> {

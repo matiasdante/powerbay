@@ -100,11 +100,25 @@ public sealed class TidalApi : IMusicService, IDirectStreamResolver, IDisposable
     public Task<IReadOnlyList<RemoteList>> ListsAsync(CancellationToken ct = default) =>
         _api.ListsAsync(ct);
 
-    public Task<IReadOnlyList<RemoteTrack>> ListTracksAsync(string listId, CancellationToken ct = default) =>
-        _api.TracksFromAsync(listId == "liked" ? "/library/tracks" : $"/playlists/{Uri.EscapeDataString(listId)}/tracks", ct);
+    public Task<IReadOnlyList<RemoteAlbum>> SavedAlbumsAsync(CancellationToken ct = default) =>
+        _api.SavedAlbumsAsync(ct);
 
-    public Task<IReadOnlyList<RemoteTrack>> AlbumTracksAsync(string albumId, CancellationToken ct = default) =>
-        _api.TracksFromAsync($"/albums/{Uri.EscapeDataString(albumId)}/tracks", ct);
+    public Task<IReadOnlyList<RemoteArtist>> SavedArtistsAsync(CancellationToken ct = default) =>
+        _api.SavedArtistsAsync(ct);
+
+    public async Task<IReadOnlyList<RemoteTrack>> ListTracksAsync(string listId, CancellationToken ct = default) =>
+        (await ListTracksPageAsync(listId, 0, 50, ct)).Tracks;
+
+    public Task<TrackPage> ListTracksPageAsync(string listId, int offset = 0, int limit = 50, CancellationToken ct = default) =>
+        _api.TrackPageFromAsync(SidecarApiClient.PagedEndpoint(
+            listId == "liked" ? "/library/tracks" : $"/playlists/{Uri.EscapeDataString(listId)}/tracks", offset, limit), offset, limit, ct);
+
+    public async Task<IReadOnlyList<RemoteTrack>> AlbumTracksAsync(string albumId, CancellationToken ct = default) =>
+        (await AlbumTracksPageAsync(albumId, 0, 50, ct)).Tracks;
+
+    public Task<TrackPage> AlbumTracksPageAsync(string albumId, int offset = 0, int limit = 50, CancellationToken ct = default) =>
+        _api.TrackPageFromAsync(SidecarApiClient.PagedEndpoint(
+            $"/albums/{Uri.EscapeDataString(albumId)}/tracks", offset, limit), offset, limit, ct);
 
     public Task<IReadOnlyList<RemoteTrack>> ArtistTracksAsync(string artistId, CancellationToken ct = default) =>
         _api.TracksFromAsync($"/artists/{Uri.EscapeDataString(artistId)}/tracks", ct);

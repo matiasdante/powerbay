@@ -152,4 +152,37 @@ public class SidecarTests
         Assert.NotNull(notice);
         Assert.True(resolver.IsServiceDown("tidal"));
     }
+
+    [Fact]
+    public void PagedEndpointClampsLimitAtFifty()
+    {
+        Assert.Equal("/playlists/abc/tracks?offset=0&limit=50", SidecarApiClient.PagedEndpoint("/playlists/abc/tracks", -5, 250));
+        Assert.Equal("/library/tracks?offset=50&limit=50", SidecarApiClient.PagedEndpoint("/library/tracks", 50, 50));
+        Assert.Equal("/albums/9/tracks?offset=0&limit=1", SidecarApiClient.PagedEndpoint("/albums/9/tracks", 0, 0));
+    }
+
+    private sealed class FakePagedService(int count) : IMusicService
+    {
+        public string Name => "Fake";
+        public string Id => "fake";
+        public bool SignedIn => true;
+        public Task<SearchResults> SearchAsync(string query, SearchFilter filter = SearchFilter.Tracks, CancellationToken ct = default) => Task.FromResult(SearchResults.Empty);
+        public Task<IReadOnlyList<RemoteList>> ListsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteList>>([]);
+        public Task<IReadOnlyList<RemoteTrack>> ListTracksAsync(string listId, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<RemoteTrack>>(Enumerable.Range(1, count).Select(i => Track("fake", i.ToString())).ToList());
+    }
+
+    [Fact]
+    public async Task DefaultMusicServicePagingSlicesFiftyPerPage()
+    {
+        IMusicService svc = new FakePagedService(120);
+        var p1 = await svc.ListTracksPageAsync("l1", offset: 0, limit: 50);
+        Assert.Equal(50, p1.Tracks.Count);
+        Assert.Equal(120, p1.Total);
+        Assert.True(p1.HasMore);
+
+        var p3 = await svc.ListTracksPageAsync("l1", offset: 100, limit: 50);
+        Assert.Equal(20, p3.Tracks.Count);
+        Assert.False(p3.HasMore);
+    }
 }
