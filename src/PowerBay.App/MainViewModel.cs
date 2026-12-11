@@ -10,7 +10,7 @@ using PowerBay.Streaming;
 
 namespace PowerBay.App;
 
-public enum Section { Songs, Albums, Artists, Genres, Years, Composers, Folders, Playlists, Lyrics, Sound, Visualizer, Appearance, MostPlayed, TopRated, Accounts, Spotify, Tidal }
+public enum Section { Songs, Albums, Artists, Genres, Years, Composers, Folders, Playlists, FavoritePlaylists, Lyrics, Sound, Visualizer, Appearance, MostPlayed, TopRated, Accounts, Spotify, Tidal }
 
 public sealed record NavItem(Section Section, string Name);
 
@@ -28,7 +28,7 @@ public sealed record Category(NavItem Nav, string Glyph, string Color, string? L
     public Avalonia.Media.IBrush LogoBrush => new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(LogoColor));
 }
 
-public sealed class TrackItem(TrackRow row, int number) : ObservableObject
+public sealed partial class TrackItem(TrackRow row, int number, bool isFavorite = false) : ObservableObject
 {
     private Bitmap? _thumb;
     private bool _requested;
@@ -39,6 +39,20 @@ public sealed class TrackItem(TrackRow row, int number) : ObservableObject
     public string Album => Row.Album ?? "";
     public string Subtitle => string.Join(" - ", new[] { Row.Artist, Row.Album }.Where(s => !string.IsNullOrEmpty(s)));
     public string Meta => $"{Duration} | {(RemoteTrack.IsStreamUri(Row.Path) ? StreamFormat.ServiceLabel(Row.Codec) : Row.Codec.ToLowerInvariant())}";
+    public string SourceId => RemoteTrack.ParseUri(Row.Path)?.Service ?? "local";
+    public bool IsRemote => RemoteTrack.IsStreamUri(Row.Path);
+    public string SourceBadge => SourceBadgeHelper.Label(SourceId);
+    public Avalonia.Media.IBrush SourceBrush => SourceBadgeHelper.Brush(SourceId);
+    [ObservableProperty] private bool _isFavorite = isFavorite;
+    public string FavoriteGlyph => IsFavorite ? "\uEB52" : "\uEB51";
+    public Avalonia.Media.IBrush FavoriteBrush => Avalonia.Media.SolidColorBrush.Parse(IsFavorite ? "#E0707A" : "#707070");
+    public string FavoriteTip => IsFavorite ? Loc.T("Quitar de Favoritas") : Loc.T("Guardar en Favoritas");
+    partial void OnIsFavoriteChanged(bool value)
+    {
+        OnPropertyChanged(nameof(FavoriteGlyph));
+        OnPropertyChanged(nameof(FavoriteBrush));
+        OnPropertyChanged(nameof(FavoriteTip));
+    }
     /// <summary>Se pide al dibujar la fila y llega después: las listas virtualizadas solo cargan lo visible.</summary>
     public Bitmap? Thumb
     {
@@ -76,30 +90,146 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _searchCts;
     private bool _suppressSourceReset;
     private SearchFilter? _searchGroupKind;
-    private IReadOnlyList<RemoteAlbum> _searchAlbums = [];
-    private IReadOnlyList<RemoteArtist> _searchArtists = [];
-    private IReadOnlyList<RemotePlaylist> _searchPlaylists = [];
     private string _lastSearchHeader = "";
+    private readonly List<FavoriteItemEntry> _favorites = [];
+    private readonly Dictionary<string, QuickAccessSnapshot> _quickAccess = new(StringComparer.OrdinalIgnoreCase);
+    private FavoriteItemEntry? _currentFavoriteCtx;
+    private IReadOnlyList<TrackRow>? _localPagedAll;
+    private Func<int, Task<TrackRowPage>>? _remotePageLoader;
+    private CancellationTokenSource? _pageCts;
+    private CancellationTokenSource? _toastCts;
+    public const int PageSize = 50;
+
+    // ---- notificaciones toast (5 s con animación) ----
+    [ObservableProperty] private string _toastMessage = "";
+    [ObservableProperty] private ToastKind _toastKind = ToastKind.Info;
+    [ObservableProperty] private bool _toastVisible;
+    [ObservableProperty] private bool _toastPresent;
+    public string ToastGlyph => ErrorLocalizer.Glyph(ToastKind);
+    public Avalonia.Media.IBrush ToastAccentBrush => ErrorLocalizer.AccentBrush(ToastKind);
+    partial void OnToastKindChanged(ToastKind value) { OnPropertyChanged(nameof(ToastGlyph)); OnPropertyChanged(nameof(ToastAccentBrush)); }
+
+    public void ShowToast(string message, ToastKind kind = ToastKind.Info)
+    {
+        var text = ErrorLocalizer.Format(message);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ShowToast(message, kind));
+            return;
+        }
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _toastCts = cts;
+        ToastMessage = text;
+        ToastKind = kind;
+        ToastPresent = true;
+        ToastVisible = true;
+        _ = AutoDismissToastAsync(cts.Token);
+    }
+
+    private async Task AutoDismissToastAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(5000, ct);
+            ToastVisible = false;
+            await Task.Delay(260, ct);
+            if (!ct.IsCancellationRequested) ToastPresent = false;
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    [RelayCommand]
+    private async Task DismissToastAsync()
+    {
+        _toastCts?.Cancel();
+        ToastVisible = false;
+        await Task.Delay(240);
+        if (!ToastVisible) ToastPresent = false;
+    }
 
     public ObservableCollection<NavItem> Nav { get; } =
     [
         new(Section.Songs, Loc.T("Canciones")), new(Section.Albums, Loc.T("Álbumes")), new(Section.Artists, Loc.T("Artistas")),
-        new(Section.Genres, Loc.T("Géneros")), new(Section.Years, Loc.T("Años")), new(Section.Composers, Loc.T("Compositores")), new(Section.Folders, Loc.T("Carpetas")), new(Section.Playlists, Loc.T("Listas")), new(Section.Lyrics, Loc.T("Letras y marcadores")), new(Section.Sound, Loc.T("Sonido")), new(Section.Visualizer, Loc.T("Visualizador")), new(Section.Appearance, Loc.T("Apariencia")), new(Section.Accounts, Loc.T("Cuentas")), new(Section.Spotify, "Spotify"), new(Section.Tidal, "TIDAL"), new(Section.MostPlayed, Loc.T("Más reproducidas")), new(Section.TopRated, Loc.T("Mejor valoradas")),
+        new(Section.Genres, Loc.T("Géneros")), new(Section.Years, Loc.T("Años")), new(Section.Composers, Loc.T("Compositores")), new(Section.Folders, Loc.T("Carpetas")), new(Section.Playlists, Loc.T("Listas")), new(Section.FavoritePlaylists, Loc.T("Favoritas")), new(Section.Lyrics, Loc.T("Letras y marcadores")), new(Section.Sound, Loc.T("Sonido")), new(Section.Visualizer, Loc.T("Visualizador")), new(Section.Appearance, Loc.T("Apariencia")), new(Section.Accounts, Loc.T("Cuentas")), new(Section.Spotify, "Spotify"), new(Section.Tidal, "TIDAL"), new(Section.MostPlayed, Loc.T("Más reproducidas")), new(Section.TopRated, Loc.T("Mejor valoradas")),
     ];
     private NavItem N(Section s) => Nav.First(n => n.Section == s);
-    /// <summary>Pantalla "Biblioteca": una fila por categoría, con su círculo de color. Spotify y TIDAL van como botones junto al título.</summary>
+    /// <summary>Categorías unificadas de Biblioteca; se filtran dinámicamente según el segmento activo.</summary>
     public IReadOnlyList<Category> Categories => field ??=
     [
-        new(N(Section.Songs), "", "#6E7FD8"), new(N(Section.Folders), "", "#D8A24E"), new(N(Section.Albums), "", "#58B3A0"),
-        new(N(Section.Artists), "", "#D86E8A"), new(N(Section.Genres), "", "#9A7FD8"), new(N(Section.Years), "", "#6EB5D8"),
-        new(N(Section.Composers), "", "#B5C95A"), new(N(Section.Playlists), "", "#D8805A"),
+        new(N(Section.FavoritePlaylists), "", "#E0707A"),
+        new(N(Section.Songs), "", "#6E7FD8"), new(N(Section.Albums), "", "#58B3A0"),
+        new(N(Section.Artists), "", "#D86E8A"), new(N(Section.Playlists), "", "#D8805A"),
+        new(N(Section.Folders), "", "#D8A24E"), new(N(Section.Genres), "", "#9A7FD8"),
+        new(N(Section.Years), "", "#6EB5D8"), new(N(Section.Composers), "", "#B5C95A"),
         new(N(Section.MostPlayed), "", "#D8C25A"), new(N(Section.TopRated), "", "#E0707A"),
     ];
+    public ObservableCollection<Category> FilteredCategories { get; } = [];
+    public ObservableCollection<QuickAccessItem> QuickAccessItems { get; } = [];
+    public bool HasQuickAccess => QuickAccessItems.Count > 0;
+    public bool HasFilteredCategories => FilteredCategories.Count > 0;
+    public bool CurrentPlaylistCanFavorite => _currentFavoriteCtx is not null;
+    public bool IsCurrentPlaylistFavorite => _currentFavoriteCtx is { } c && IsFavorite(c.Kind, c.Service, c.Id);
+    public string CurrentPlaylistFavGlyph => IsCurrentPlaylistFavorite ? "\uEB52" : "\uEB51";
+    public Avalonia.Media.IBrush CurrentPlaylistFavBrush => Avalonia.Media.SolidColorBrush.Parse(IsCurrentPlaylistFavorite ? "#E0707A" : "#A8A8A8");
+    public string CurrentPlaylistFavTip => IsCurrentPlaylistFavorite ? Loc.T("Quitar de Favoritas") : Loc.T("Guardar en Favoritas");
+
+    [ObservableProperty] private bool _showFavoriteTabs;
+    [ObservableProperty] private FavoriteKind _selectedFavoriteTab = FavoriteKind.Playlist;
+    public bool IsFavTabPlaylists => SelectedFavoriteTab == FavoriteKind.Playlist;
+    public bool IsFavTabAlbums => SelectedFavoriteTab == FavoriteKind.Album;
+    public bool IsFavTabArtists => SelectedFavoriteTab == FavoriteKind.Artist;
+    public bool IsFavTabTracks => SelectedFavoriteTab == FavoriteKind.Track;
+    partial void OnSelectedFavoriteTabChanged(FavoriteKind value)
+    {
+        OnPropertyChanged(nameof(IsFavTabPlaylists));
+        OnPropertyChanged(nameof(IsFavTabAlbums));
+        OnPropertyChanged(nameof(IsFavTabArtists));
+        OnPropertyChanged(nameof(IsFavTabTracks));
+    }
+
+    public bool ShowLibrarySourceBadge => !InSearchMode && !ShowHome && !ShowMenu && SelectedHomeSource != HomeSource.All;
+    public string ActiveSourceFilterLabel => SelectedHomeSource switch
+    {
+        HomeSource.Local => Loc.T("Local"),
+        HomeSource.Spotify => "Spotify",
+        HomeSource.Tidal => "TIDAL",
+        HomeSource.YouTube => "YouTube",
+        _ => "",
+    };
+    public bool ShowAddFolderInToolbar => !InSearchMode && _groupSection is null or Section.Folders && SelectedHomeSource is HomeSource.All or HomeSource.Local;
+
+    [ObservableProperty] private HomeSource _selectedHomeSource = HomeSource.All;
+    public bool IsHomeAll => SelectedHomeSource == HomeSource.All;
+    public bool IsHomeLocal => SelectedHomeSource == HomeSource.Local;
+    public bool IsHomeSpotify => SelectedHomeSource == HomeSource.Spotify;
+    public bool IsHomeTidal => SelectedHomeSource == HomeSource.Tidal;
+    public bool IsHomeYouTube => SelectedHomeSource == HomeSource.YouTube;
+    public bool ShowHomeConnectShortcut => (SelectedHomeSource == HomeSource.Spotify && !Accounts.Spotify.Connected) || (SelectedHomeSource == HomeSource.Tidal && !Accounts.Tidal.Connected) || (SelectedHomeSource == HomeSource.YouTube && !Accounts.YouTube.Connected);
+    public string HomeConnectLabel => SelectedHomeSource == HomeSource.Spotify ? Loc.T("Conectar Spotify") : SelectedHomeSource == HomeSource.Tidal ? Loc.T("Conectar TIDAL") : Loc.T("Conectar YouTube");
+    public bool ShowHomeYouTubeShortcut => SelectedHomeSource == HomeSource.YouTube;
+    partial void OnSelectedHomeSourceChanged(HomeSource value)
+    {
+        OnPropertyChanged(nameof(IsHomeAll));
+        OnPropertyChanged(nameof(IsHomeLocal));
+        OnPropertyChanged(nameof(IsHomeSpotify));
+        OnPropertyChanged(nameof(IsHomeTidal));
+        OnPropertyChanged(nameof(IsHomeYouTube));
+        OnPropertyChanged(nameof(ShowHomeConnectShortcut));
+        OnPropertyChanged(nameof(HomeConnectLabel));
+        OnPropertyChanged(nameof(ShowHomeYouTubeShortcut));
+        OnPropertyChanged(nameof(ShowLibrarySourceBadge));
+        OnPropertyChanged(nameof(ActiveSourceFilterLabel));
+        OnPropertyChanged(nameof(ShowAddFolderInToolbar));
+        RefreshHomeView();
+    }
     /// <summary>Entradas de la pestaña "Menú": lo que no es biblioteca ni sonido, y las cuentas en línea.</summary>
     public IReadOnlyList<Category> MenuItems => field ??=
     [
         new(N(Section.Lyrics), "", "#6E7FD8"), new(N(Section.Visualizer), "", "#58B3A0"), new(N(Section.Appearance), "", "#D8A24E"),
-        new(N(Section.Accounts), "\uE77B", "#B5C95A", Loc.T("Cuentas (Spotify, TIDAL)")),
+        new(N(Section.Accounts), "\uE77B", "#B5C95A", Loc.T("Cuentas (Spotify, TIDAL, YouTube)")),
     ];
     /// <summary>Icono y color de las páginas de listas de Spotify y TIDAL; se entra desde los botones de la Biblioteca o desde Cuentas.</summary>
     private IReadOnlyList<Category> RemoteCategories => field ??=
@@ -109,16 +239,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         new(N(Section.Tidal), "\uE8D6", "#FFFFFF") { Logo = "TidalLogo", LogoColor = "#000000", LogoSize = 32 },
     ];
     public ObservableCollection<TrackItem> Tracks { get; } = [];
-    public ObservableCollection<GroupRow> Groups { get; } = [];
+    public ObservableCollection<GroupListItem> Groups { get; } = [];
     public ObservableCollection<TrackItem> Queue { get; } = [];
 
     [ObservableProperty] private NavItem? _selectedNav;
     [ObservableProperty] private string _header = Loc.T("Canciones");
     [ObservableProperty] private bool _showGroups;
     [ObservableProperty] private bool _canGoBack;
+    [ObservableProperty] private bool _inSearchMode;
     [ObservableProperty] private string _searchText = "";
+    [ObservableProperty] private int _currentPage = 1;
+    [ObservableProperty] private int _totalPages = 1;
+    [ObservableProperty] private int _totalTrackCount;
+    [ObservableProperty] private bool _showPagination;
+    public bool HasPrevPage => CurrentPage > 1;
+    public bool HasNextPage => CurrentPage < TotalPages;
+    public string PageInfoText => TotalTrackCount > 0
+        ? Loc.F("Página {0} de {1} ({2})", CurrentPage, TotalPages, TotalTrackCount)
+        : Loc.F("Página {0}", CurrentPage);
+    partial void OnCurrentPageChanged(int value) { OnPropertyChanged(nameof(HasPrevPage)); OnPropertyChanged(nameof(HasNextPage)); OnPropertyChanged(nameof(PageInfoText)); }
+    partial void OnTotalPagesChanged(int value) { OnPropertyChanged(nameof(HasNextPage)); OnPropertyChanged(nameof(PageInfoText)); }
+    partial void OnTotalTrackCountChanged(int value) => OnPropertyChanged(nameof(PageInfoText));
+
     public IReadOnlyList<SearchSourceOption> SearchSources { get; } =
     [
+        new(SearchSource.All, Loc.T("Todos")),
         new(SearchSource.Local, Loc.T("Local")),
         new(SearchSource.Spotify, "Spotify"),
         new(SearchSource.Tidal, "TIDAL"),
@@ -131,9 +276,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsFilterAlbums => SelectedFilter == SearchFilter.Albums;
     public bool IsFilterArtists => SelectedFilter == SearchFilter.Artists;
     public bool IsFilterPlaylists => SelectedFilter == SearchFilter.Playlists;
-    public bool ShowSearchFilters => SelectedSource.Source != SearchSource.Local || !string.IsNullOrWhiteSpace(SearchText);
+    public bool ShowSearchFilters => InSearchMode;
     public bool ShowNonTrackFilters => SelectedSource.Source != SearchSource.YouTube;
-    public string EmptyText => IsLocalSource ? Loc.T("No hay nada para mostrar.\nUsá «+ Carpeta» para escanear tu música.") : (string.IsNullOrEmpty(Status) ? Loc.T("Sin resultados en línea.") : "");
+    partial void OnInSearchModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowSearchFilters));
+        OnPropertyChanged(nameof(ShowLibrarySourceBadge));
+        OnPropertyChanged(nameof(ShowAddFolderInToolbar));
+        OnPropertyChanged(nameof(EmptyText));
+    }
+    public string EmptyText
+    {
+        get
+        {
+            if (!string.IsNullOrEmpty(Status)) return "";
+            if (_groupSection == Section.FavoritePlaylists && !InSearchMode)
+                return Loc.T("No tenés favoritos guardados en esta categoría.\nTocá el corazón en cualquier canción, álbum, artista o lista.");
+            if (InSearchMode && string.IsNullOrWhiteSpace(SearchText))
+                return Loc.F("Escribí arriba para buscar en {0}.", SelectedSource.Label);
+            if (!InSearchMode && SelectedHomeSource is HomeSource.All or HomeSource.Local && _groupSection is null or Section.Folders)
+                return Loc.T("No hay nada para mostrar.\nUsá «+ Carpeta» para escanear tu música.");
+            return Loc.T("No hay nada para mostrar en esta sección.");
+        }
+    }
     [ObservableProperty] private string _status = "";
     partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(EmptyText));
     [ObservableProperty] private bool _scanning;
@@ -160,8 +325,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showPlaylistTools;
     [ObservableProperty] private string _newPlaylistName = "";
     public bool ShowLibrary => !ShowSound && !ShowVisualizer && !ShowLyrics && !ShowAppearance && !ShowAccounts && !ShowHome && !ShowMenu;
-    partial void OnShowHomeChanged(bool value) => OnPropertyChanged(nameof(ShowLibrary));
-    partial void OnShowMenuChanged(bool value) => OnPropertyChanged(nameof(ShowLibrary));
+    partial void OnShowHomeChanged(bool value) { OnPropertyChanged(nameof(ShowLibrary)); OnPropertyChanged(nameof(ShowLibrarySourceBadge)); }
+    partial void OnShowMenuChanged(bool value) { OnPropertyChanged(nameof(ShowLibrary)); OnPropertyChanged(nameof(ShowLibrarySourceBadge)); }
     partial void OnShowAppearanceChanged(bool value) => OnPropertyChanged(nameof(ShowLibrary));
     partial void OnShowAccountsChanged(bool value) => OnPropertyChanged(nameof(ShowLibrary));
     partial void OnShowSoundChanged(bool value) => OnPropertyChanged(nameof(ShowLibrary));
@@ -191,9 +356,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnNowRatingChanged(int value) { foreach (var n in new[] { nameof(Liked), nameof(Disliked), nameof(LikeGlyph), nameof(DislikeGlyph) }) OnPropertyChanged(n); }
     private void Rate(int v)
     {
-        if (_nowId == 0) return;
-        var nv = NowRating == v ? 0 : v;
-        _repo.SetRating(_nowId, nv); _rated[_nowId] = nv; NowRating = nv;
+        if (_nowId > 0)
+        {
+            var nv = NowRating == v ? 0 : v;
+            _repo.SetRating(_nowId, nv); _rated[_nowId] = nv; NowRating = nv;
+            var isFav = nv >= 4;
+            SyncVisibleTrackFavorite(_nowId.ToString(), "local", isFav);
+            return;
+        }
+        if (v >= 4 && _pc?.Current is { } cur && RemoteTrack.ParseUri(cur.Path) is var (svc, id))
+        {
+            ToggleTrackFavoriteRow(cur);
+        }
     }
     [RelayCommand] private void Like() => Rate(5);
     [RelayCommand] private void Dislike() => Rate(1);
@@ -263,9 +437,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings = new SettingsStore(db);
         _selectedSource = SearchSources[0];
         Accounts = new AccountsViewModel(_settings);
+        Accounts.Spotify.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ShowHomeConnectShortcut));
+        Accounts.Tidal.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ShowHomeConnectShortcut));
+        Accounts.YouTube.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ShowHomeConnectShortcut));
         Online = new OnlineService(() => _settings.Get("ytdlp.path"), Accounts);
-        Online.StatusNotice += msg => Dispatcher.UIThread.Post(() => Status = msg);
+        Online.StatusNotice += msg => ShowToast(msg, ToastKind.Warning);
         CoverCache.RemoteCover = Online.CoverAsync;
+        CoverCache.RemoteCoverUrl = Online.CoverUrlAsync;
+        _favorites.AddRange(HomePersistence.LoadFavorites(_settings));
+        foreach (var kv in HomePersistence.LoadQuickAccess(_settings))
+            _quickAccess[kv.Key] = kv.Value;
+        RefreshHomeView();
         _playlists = new PlaylistStore(db, _repo);
         var lrcHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         Lyrics = new LyricsViewModel(_playlists, new LyricsResolver(new LrcLibClient(lrcHttp), Accounts.ServiceOf, PowerBay.Library.Lyrics.LoadRaw, Path.Combine(dir, "lyrics")));
@@ -282,9 +464,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _pc.TrackChanged += OnTrackChanged;
             _pc.TrackReady += OnTrackReady;
             _pc.StateChanged += () => IsPlaying = _pc.IsPlaying;
-            _pc.TrackFailed += (t, m) => Status = Loc.F("No se pudo abrir «{0}»: {1}", t.Title, m);
+            _pc.TrackFailed += (t, m) => ShowToast(Loc.F("No se pudo abrir «{0}»: {1}", t.Title, ErrorLocalizer.Format(m)), ToastKind.Error);
         }
-        catch (Exception ex) { Status = Loc.T("Sin salida de audio: ") + ex.Message; }
+        catch (Exception ex) { ShowToast(Loc.T("Sin salida de audio: ") + ErrorLocalizer.Format(ex.Message), ToastKind.Error); }
 
         Visual = new VisualizerViewModel(_player);
         Appearance = new AppearanceViewModel(_settings);
@@ -345,32 +527,137 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void GoHome()
     {
+        InSearchMode = false;
         ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = ShowMenu = false;
         ShowHome = true; Tab = 0; Header = Loc.T("Biblioteca"); HeaderLogo = null; CanGoBack = false; HeaderGlyph = ""; HeaderColor = "#6E7FD8";
+        SetPlaylistFavoriteCtx(null);
+        RefreshHomeView();
+    }
+
+    [RelayCommand]
+    private void SetHomeSource(string name)
+    {
+        SelectedHomeSource = name switch
+        {
+            "Local" => HomeSource.Local,
+            "Spotify" => HomeSource.Spotify,
+            "Tidal" => HomeSource.Tidal,
+            "YouTube" => HomeSource.YouTube,
+            _ => HomeSource.All,
+        };
+    }
+
+    [RelayCommand]
+    private void OpenHomeConnect()
+    {
+        var n = N(Section.Accounts);
+        if (SelectedNav == n) LoadSection(n.Section); else SelectedNav = n;
+    }
+
+    [RelayCommand]
+    private void SearchInYouTubeHome()
+    {
+        _suppressSourceReset = true;
+        SelectedSource = SearchSources.First(x => x.Source == SearchSource.YouTube);
+        _suppressSourceReset = false;
+        SelectedFilter = SearchFilter.Tracks;
+        GoSearch();
+    }
+
+    private void RefreshHomeView()
+    {
+        FilteredCategories.Clear();
+        IEnumerable<Section> visibleSections = SelectedHomeSource switch
+        {
+            HomeSource.Spotify or HomeSource.Tidal =>
+                [Section.FavoritePlaylists, Section.Songs, Section.Albums, Section.Artists, Section.Playlists],
+            HomeSource.YouTube => [Section.FavoritePlaylists, Section.Songs, Section.Playlists],
+            _ =>
+            [
+                Section.FavoritePlaylists, Section.Songs, Section.Albums, Section.Artists,
+                Section.Playlists, Section.Folders, Section.Genres, Section.Years,
+                Section.Composers, Section.MostPlayed, Section.TopRated,
+            ],
+        };
+        foreach (var sec in visibleSections)
+            FilteredCategories.Add(Categories.First(c => c.Nav.Section == sec));
+
+        QuickAccessItems.Clear();
+        foreach (var snap in _quickAccess.Values
+                     .Where(q => SourceBadgeHelper.Matches(q.Source, SelectedHomeSource))
+                     .OrderByDescending(q => q.UpdatedAt))
+        {
+            QuickAccessItems.Add(new QuickAccessItem(snap));
+        }
+        OnPropertyChanged(nameof(HasQuickAccess));
+        OnPropertyChanged(nameof(HasFilteredCategories));
+    }
+
+    [RelayCommand]
+    private void OpenQuickAccess(QuickAccessItem? item)
+    {
+        if (item is null) return;
+        var snap = item.Snapshot;
+        if (snap.Kind == QuickAccessKind.YouTubeTrack && snap.Track is { } rt && _pc is not null)
+        {
+            var row = Online.Register(rt);
+            _pc.Play([row], 0, false);
+            RefreshQueue();
+            return;
+        }
+        if (snap.Kind == QuickAccessKind.LocalFolder && snap.FolderId is { } fid && _repo.Folder(fid) is { } folder)
+        {
+            InSearchMode = false;
+            ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+            Tab = 0;
+            var cat = Categories.First(c => c.Nav.Section == Section.Folders);
+            HeaderGlyph = cat.Glyph; HeaderColor = cat.Color; HeaderLogo = null;
+            Header = folder.Name;
+            ShowPlaylistTools = false;
+            SetPlaylistFavoriteCtx(null);
+            _groupSection = Section.Folders;
+            ShowTracksPaged(_repo.Tracks(new TrackFilter(FolderId: fid)));
+            _groupSection = Section.Folders;
+            CanGoBack = true;
+            return;
+        }
+        if (snap.Kind == QuickAccessKind.Playlist)
+        {
+            _ = OpenRemotePlaylistByIdAsync(snap.Source, snap.TargetId, snap.Title, snap.CoverUrl);
+        }
     }
 
     [RelayCommand]
     private void GoMenu()
     {
+        InSearchMode = false;
         ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = ShowHome = false;
         ShowMenu = true; Tab = 3; Header = Loc.T("Menú"); HeaderLogo = null; CanGoBack = false; HeaderGlyph = ""; HeaderColor = "#9A7FD8";
     }
 
-    /// <summary>La pestaña Buscar lleva a Canciones; la ventana pone el foco en el cuadro de búsqueda.</summary>
+    /// <summary>Pestaña unificada de búsqueda: siempre permanece en una sola vista con selector de fuente.</summary>
     public event Action? FocusSearchRequested;
     [RelayCommand]
     private void GoSearch()
     {
-        if (SelectedSource.Source == SearchSource.Local)
+        InSearchMode = true;
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        Tab = 2; CanGoBack = false; ShowPlaylistTools = false;
+        SetPlaylistFavoriteCtx(null);
+        HeaderLogo = null; HeaderGlyph = "\uE721"; HeaderColor = "#6E7FD8";
+        OnPropertyChanged(nameof(ShowSearchFilters));
+        if (!string.IsNullOrWhiteSpace(SearchText))
         {
-            var n = N(Section.Songs);
-            if (SelectedNav == n) LoadSection(n.Section); else SelectedNav = n;
+            _ = RunSearchAsync(immediate: true);
         }
         else
         {
-            ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+            Header = Loc.T("Buscar");
+            Tracks.Clear(); Groups.Clear(); ShowGroups = false;
+            ResetPagination();
+            IsEmpty = true; Status = "";
+            OnPropertyChanged(nameof(EmptyText));
         }
-        Tab = 2;
         FocusSearchRequested?.Invoke();
     }
 
@@ -380,20 +667,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedNavChanged(NavItem? value)
     {
         if (value is null) return;
+        InSearchMode = false;
         if (value.Section is not (Section.Spotify or Section.Tidal))
         {
             _suppressSourceReset = true;
-            SelectedSource = SearchSources[0];
+            SelectedSource = SearchSourceForHome(SelectedHomeSource);
             _suppressSourceReset = false;
         }
         SearchText = "";
         LoadSection(value.Section);
     }
 
+    private SearchSourceOption SearchSourceForHome(HomeSource home) => home switch
+    {
+        HomeSource.Local => SearchSources.First(x => x.Source == SearchSource.Local),
+        HomeSource.Spotify => SearchSources.First(x => x.Source == SearchSource.Spotify),
+        HomeSource.Tidal => SearchSources.First(x => x.Source == SearchSource.Tidal),
+        HomeSource.YouTube => SearchSources.First(x => x.Source == SearchSource.YouTube),
+        _ => SearchSources.First(x => x.Source == SearchSource.All),
+    };
+
     private void LoadSection(Section s)
     {
+        InSearchMode = false;
         ShowHome = false; ShowMenu = false;
+        ShowFavoriteTabs = s == Section.FavoritePlaylists;
         _searchGroupKind = null;
+        SetPlaylistFavoriteCtx(null);
         var cat = Categories.Concat(MenuItems).Concat(RemoteCategories).FirstOrDefault(c => c.Nav.Section == s);
         HeaderGlyph = cat?.Glyph ?? (s == Section.Sound ? "" : ""); HeaderColor = cat?.Color ?? (s == Section.Sound ? "#3DDC3D" : "#6E7FD8");
         HeaderLogo = cat?.Logo is null ? null : cat;
@@ -404,129 +704,632 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowVisualizer = s == Section.Visualizer;
         ShowLyrics = s == Section.Lyrics;
         _openPlaylist = null;
-        ShowPlaylistTools = s == Section.Playlists;
+        ShowPlaylistTools = s == Section.Playlists && SelectedHomeSource is HomeSource.All or HomeSource.Local;
         Header = Nav.First(n => n.Section == s).Name;
         CanGoBack = false;
+        ResetPagination();
         if (ShowSound || ShowVisualizer || ShowLyrics || ShowAppearance || ShowAccounts) return;
         if (s is Section.Spotify or Section.Tidal)
         {
-            _suppressSourceReset = true;
-            SelectedSource = SearchSources.First(x => x.Source == (s == Section.Spotify ? SearchSource.Spotify : SearchSource.Tidal));
-            _suppressSourceReset = false;
-            _groupSection = s;
-            _ = LoadRemoteLists(s);
+            SelectedHomeSource = s == Section.Spotify ? HomeSource.Spotify : HomeSource.Tidal;
+            LoadSection(Section.Playlists);
             return;
         }
-        if (s == Section.MostPlayed) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.MostPlayed, OnlyPlayed: true))); return; }
-        if (s == Section.TopRated) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.TopRated, OnlyRated: true)).Where(r => RatingOf(r) >= 4).ToList()); return; }
-        if (s == Section.Songs) { _groupSection = null; ShowTracks(_repo.Tracks(new TrackFilter(Sort: TrackSort.Title))); return; }
+        if (s == Section.MostPlayed) { _groupSection = null; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); ShowTracksPaged(_repo.Tracks(new TrackFilter(Sort: TrackSort.MostPlayed, OnlyPlayed: true))); return; }
+        if (s == Section.TopRated) { _groupSection = null; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); ShowTracksPaged(_repo.Tracks(new TrackFilter(Sort: TrackSort.TopRated, OnlyRated: true)).Where(r => RatingOf(r) >= 4).ToList()); return; }
+        if (s == Section.Songs) { _groupSection = null; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); _ = LoadUnifiedSongsAsync(); return; }
+        if (s == Section.Albums) { _groupSection = s; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); _ = LoadUnifiedAlbumsAsync(); return; }
+        if (s == Section.Artists) { _groupSection = s; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); _ = LoadUnifiedArtistsAsync(); return; }
+        if (s == Section.Playlists) { _groupSection = s; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); _ = LoadUnifiedPlaylistsAsync(); return; }
+        if (s == Section.FavoritePlaylists) { _groupSection = s; OnPropertyChanged(nameof(ShowAddFolderInToolbar)); LoadFavoritesHub(); return; }
+
         _groupSection = s;
+        OnPropertyChanged(nameof(ShowAddFolderInToolbar));
         IReadOnlyList<GroupRow> g = s switch
         {
-            Section.Albums => _repo.Albums(), Section.Artists => _repo.Artists(), Section.Genres => _repo.Genres(),
+            Section.Genres => _repo.Genres(),
             Section.Years => _repo.Years(), Section.Composers => _repo.Composers(),
-            Section.Playlists => _playlists.List().Select(p => new GroupRow(p.Id, p.Name, p.Count)).ToList(),
             _ => _repo.FoldersFlat(),
         };
-        Groups.Clear(); foreach (var r in g) Groups.Add(r);
-        ShowGroups = true; IsEmpty = Groups.Count == 0;
+        Groups.Clear();
+        foreach (var r in g) Groups.Add(new GroupListItem(r));
+        ShowGroups = true; IsEmpty = Groups.Count == 0; OnPropertyChanged(nameof(EmptyText));
     }
 
-    // ---- Spotify / TIDAL: listas de la cuenta ----
-    private IReadOnlyList<RemoteList> _remoteLists = [];
-    private IMusicService? ServiceOf(Section? s) => s switch { Section.Spotify => Accounts.Spotify.Service, Section.Tidal => Accounts.Tidal.Service, _ => null };
+    // ---- Favoritos unificados (Listas, Álbumes, Artistas y Canciones) ----
+    private bool IsFavorite(FavoriteKind kind, string service, string id) =>
+        _favorites.Any(f => f.Kind == kind && string.Equals(f.Service, service, StringComparison.OrdinalIgnoreCase) && string.Equals(f.Id, id, StringComparison.Ordinal));
 
-    /// <summary>"Ver mis listas" de una cuenta conectada, desde Cuentas.</summary>
-    [RelayCommand] private void OpenAccountLists(AccountViewModel a) => SelectedNav = N(a is TidalAccount ? Section.Tidal : Section.Spotify);
-
-    private async Task LoadRemoteLists(Section s)
+    private bool IsTrackFavorite(TrackRow r)
     {
-        var svc = ServiceOf(s)!;
-        if (!svc.SignedIn) { SelectedNav = N(Section.Accounts); return; }   // sin cuenta no hay nada que listar: lleva a conectarla
-        Groups.Clear(); _remoteLists = []; ShowGroups = true; IsEmpty = false; Status = Loc.F("Cargando tus listas de {0}…", svc.Name);
-        try
+        if (r.Id > 0) return RatingOf(r) >= 4 || IsFavorite(FavoriteKind.Track, "local", r.Id.ToString());
+        return RemoteTrack.ParseUri(r.Path) is var (svc, id) && IsFavorite(FavoriteKind.Track, svc, id);
+    }
+
+    private void SetPlaylistFavoriteCtx(FavoriteItemEntry? ctx)
+    {
+        _currentFavoriteCtx = ctx;
+        OnPropertyChanged(nameof(CurrentPlaylistCanFavorite));
+        OnPropertyChanged(nameof(IsCurrentPlaylistFavorite));
+        OnPropertyChanged(nameof(CurrentPlaylistFavGlyph));
+        OnPropertyChanged(nameof(CurrentPlaylistFavBrush));
+        OnPropertyChanged(nameof(CurrentPlaylistFavTip));
+    }
+
+    private void ToggleFavoriteEntry(FavoriteItemEntry entry)
+    {
+        var idx = _favorites.FindIndex(f => f.Key.Equals(entry.Key, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0) _favorites.RemoveAt(idx);
+        else _favorites.Insert(0, entry);
+        HomePersistence.SaveFavorites(_settings, _favorites);
+        OnPropertyChanged(nameof(IsCurrentPlaylistFavorite));
+        OnPropertyChanged(nameof(CurrentPlaylistFavGlyph));
+        OnPropertyChanged(nameof(CurrentPlaylistFavBrush));
+        OnPropertyChanged(nameof(CurrentPlaylistFavTip));
+    }
+
+    private void SyncVisibleTrackFavorite(string id, string service, bool isFav)
+    {
+        foreach (var ti in Tracks)
         {
-            var lists = await svc.ListsAsync();
-            if (_groupSection != s || SelectedNav?.Section != s) return;   // ya navegó a otra parte
-            _remoteLists = lists;
-            for (var i = 0; i < lists.Count; i++) Groups.Add(new GroupRow(i, lists[i].Name, lists[i].Count));
-            IsEmpty = Groups.Count == 0; Status = "";
+            var match = service == "local"
+                ? ti.Row.Id > 0 && ti.Row.Id.ToString() == id
+                : RemoteTrack.ParseUri(ti.Row.Path) is var (s, tid) && s == service && tid == id;
+            if (match) ti.IsFavorite = isFav;
         }
-        catch (Exception ex) { Status = ex.Message; }
     }
 
-    private async Task OpenRemoteList(GroupRow g)
+    private void ToggleTrackFavoriteRow(TrackRow row)
     {
-        var s = _groupSection;
-        if (ServiceOf(s) is not { } svc || g.Id < 0 || g.Id >= _remoteLists.Count) return;
-        var list = _remoteLists[(int)g.Id];
-        Header = list.Name; CanGoBack = true; ShowPlaylistTools = false;
-        // la vista se vacía mientras carga: si debajo seguían las listas, parecía que el doble clic no había hecho nada
-        Tracks.Clear(); ShowGroups = false; IsEmpty = false;
-        Status = Loc.F("Cargando «{0}»…", list.Name);
-        try
+        if (row.Id > 0)
         {
-            var tracks = await svc.ListTracksAsync(list.Id);
-            if (_groupSection != s || Header != list.Name) return;
-            ShowTracks(tracks.Select(Online.Register).ToList());
-            Status = tracks.Count == 0 ? Loc.T("La lista no tiene pistas que se puedan leer.") : "";
-            _groupSection = s;
+            var nowFav = !IsTrackFavorite(row);
+            var rating = nowFav ? 5 : 0;
+            _repo.SetRating(row.Id, rating);
+            _rated[row.Id] = rating;
+            if (_nowId == row.Id) NowRating = rating;
+            var key = FavoriteItemEntry.KeyOf(FavoriteKind.Track, "local", row.Id.ToString());
+            _favorites.RemoveAll(f => f.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (nowFav)
+                _favorites.Insert(0, new FavoriteItemEntry(FavoriteKind.Track, "local", row.Id.ToString(), row.Title, 0, row.Artist));
+            HomePersistence.SaveFavorites(_settings, _favorites);
+            SyncVisibleTrackFavorite(row.Id.ToString(), "local", nowFav);
         }
-        catch (Exception ex) { Status = ex.Message; }
+        else if (RemoteTrack.ParseUri(row.Path) is var (svc, id))
+        {
+            var rt = Online.LookupTrack(row.Path) ?? new RemoteTrack(svc, id, row.Title, row.Artist ?? "", row.Album, row.DurationMs, null, null);
+            var entry = new FavoriteItemEntry(FavoriteKind.Track, svc, id, rt.Title, 0, rt.Artist, rt.CoverUrl, rt);
+            ToggleFavoriteEntry(entry);
+            var nowFav = IsFavorite(FavoriteKind.Track, svc, id);
+            SyncVisibleTrackFavorite(id, svc, nowFav);
+            if (_pc?.Current is { } cur && cur.Path == row.Path) NowRating = nowFav ? 5 : 0;
+        }
+        if (_groupSection == Section.FavoritePlaylists && ShowFavoriteTabs && SelectedFavoriteTab == FavoriteKind.Track)
+            LoadFavoritesHub();
     }
 
-    public void OpenGroup(GroupRow g)
+    [RelayCommand]
+    private void ToggleTrackFavorite(TrackItem? item)
     {
-        if (_searchGroupKind is { } kind) { _ = OpenRemoteSearchGroupAsync(kind, g); return; }
-        if (_groupSection is Section.Spotify or Section.Tidal) { _ = OpenRemoteList(g); return; }
-        if (_groupSection == Section.Playlists)
+        if (item is null) return;
+        ToggleTrackFavoriteRow(item.Row);
+    }
+
+    [RelayCommand]
+    private void ToggleGroupFavorite(GroupListItem? item)
+    {
+        if (item is null || item.ToFavoriteEntry() is not { } entry) return;
+        ToggleFavoriteEntry(entry);
+        item.IsFavorite = IsFavorite(entry.Kind, entry.Service, entry.Id);
+        if (_groupSection == Section.FavoritePlaylists && ShowGroups)
+            LoadFavoritesHub();
+    }
+
+    [RelayCommand]
+    private void ToggleCurrentPlaylistFavorite()
+    {
+        if (_currentFavoriteCtx is not { } entry) return;
+        ToggleFavoriteEntry(entry);
+    }
+
+    [RelayCommand]
+    private void SetFavoriteTab(string name)
+    {
+        SelectedFavoriteTab = name switch
         {
-            _openPlaylist = g.Id; Header = g.Name; ShowPlaylistTools = false;
-            ShowTracks(_playlists.Tracks(g.Id));
-            CanGoBack = true;
+            "Albums" => FavoriteKind.Album,
+            "Artists" => FavoriteKind.Artist,
+            "Tracks" => FavoriteKind.Track,
+            _ => FavoriteKind.Playlist,
+        };
+        LoadFavoritesHub();
+    }
+
+    private void LoadFavoritesHub()
+    {
+        ShowFavoriteTabs = true;
+        CanGoBack = false;
+        SetPlaylistFavoriteCtx(null);
+        Status = "";
+        var showBadge = SelectedHomeSource == HomeSource.All;
+
+        if (SelectedFavoriteTab == FavoriteKind.Track)
+        {
+            var rows = new List<TrackRow>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (SelectedHomeSource is HomeSource.All or HomeSource.Local)
+            {
+                foreach (var r in _repo.Tracks(new TrackFilter(Sort: TrackSort.TopRated, OnlyRated: true)).Where(x => RatingOf(x) >= 4))
+                {
+                    if (seen.Add($"local:{r.Id}")) rows.Add(r);
+                }
+            }
+            foreach (var f in _favorites.Where(f => f.Kind == FavoriteKind.Track && SourceBadgeHelper.Matches(f.Service, SelectedHomeSource)))
+            {
+                if (f.Service == "local" && long.TryParse(f.Id, out var lid))
+                {
+                    if (seen.Add($"local:{lid}") && _repo.Track(lid) is { } lt) rows.Add(lt);
+                }
+                else if (f.Track is { } rt && seen.Add($"{rt.Service}:{rt.Id}"))
+                {
+                    rows.Add(Online.Register(rt));
+                }
+            }
+            ShowTracksPaged(rows);
             return;
         }
-        var f = _groupSection switch
+
+        Groups.Clear();
+        foreach (var f in _favorites.Where(f => f.Kind == SelectedFavoriteTab && SourceBadgeHelper.Matches(f.Service, SelectedHomeSource)))
         {
-            Section.Albums => new TrackFilter(AlbumId: g.Id), Section.Artists => new TrackFilter(ArtistId: g.Id),
-            Section.Genres => new TrackFilter(GenreId: g.Id), Section.Years => new TrackFilter(Year: (int)g.Id),
-            Section.Composers => new TrackFilter(ComposerId: g.Id), _ => new TrackFilter(FolderId: g.Id),
+            var id = long.TryParse(f.Id, out var lid) && f.Service == "local" ? lid : 0;
+            RemoteAlbum? rAlb = f.Kind == FavoriteKind.Album && f.Service != "local" ? new RemoteAlbum(f.Service, f.Id, f.Name, f.Extra ?? "", null, f.Count, f.CoverUrl) : null;
+            RemoteArtist? rArt = f.Kind == FavoriteKind.Artist && f.Service != "local" ? new RemoteArtist(f.Service, f.Id, f.Name, f.CoverUrl) : null;
+            RemotePlaylist? rPl = f.Kind == FavoriteKind.Playlist && f.Service != "local" ? new RemotePlaylist(f.Service, f.Id, f.Name, f.Extra, f.Count, f.CoverUrl) : null;
+            Groups.Add(new GroupListItem(
+                new GroupRow(id, f.Name, f.Count, f.Extra),
+                sourceId: f.Service,
+                showSourceBadge: showBadge,
+                favoriteKind: f.Kind,
+                isFavorite: true,
+                itemId: f.Id,
+                coverUrl: f.CoverUrl,
+                remoteAlbum: rAlb,
+                remoteArtist: rArt,
+                remotePlaylist: rPl));
+        }
+        ResetPagination();
+        ShowGroups = true;
+        IsEmpty = Groups.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
+    }
+
+    /// <summary>"Ver mis listas" de una cuenta conectada, desde Cuentas.</summary>
+    [RelayCommand]
+    private void OpenAccountLists(AccountViewModel a)
+    {
+        SelectedHomeSource = a switch
+        {
+            TidalAccount => HomeSource.Tidal,
+            YouTubeAccount => HomeSource.YouTube,
+            _ => HomeSource.Spotify,
+        };
+        LoadSection(Section.Playlists);
+    }
+
+    private async Task LoadUnifiedSongsAsync()
+    {
+        var home = SelectedHomeSource;
+        if (home == HomeSource.Spotify)
+        {
+            await OpenRemotePlaylistByIdAsync("spotify", "liked", Loc.T("Tus Me Gusta"));
+            CanGoBack = false;
+            return;
+        }
+        if (home == HomeSource.Tidal)
+        {
+            await OpenRemotePlaylistByIdAsync("tidal", "liked", Loc.T("Tus Me Gusta"));
+            CanGoBack = false;
+            return;
+        }
+        if (home == HomeSource.YouTube)
+        {
+            if (Accounts.YouTube.Connected)
+            {
+                await OpenRemotePlaylistByIdAsync("yt", "LM", Loc.T("Música que te gusta"));
+                CanGoBack = false;
+                return;
+            }
+            var ytFavs = _favorites
+                .Where(f => f.Kind == FavoriteKind.Track && f.Service == "yt" && f.Track is not null)
+                .Select(f => Online.Register(f.Track!))
+                .ToList();
+            ShowTracksPaged(ytFavs);
+            return;
+        }
+
+        var localRows = _repo.Tracks(new TrackFilter(Sort: TrackSort.Title)).ToList();
+        if (home == HomeSource.Local)
+        {
+            ShowTracksPaged(localRows);
+            return;
+        }
+
+        // HomeSource.All: combina canciones locales + canciones con like de Spotify/TIDAL/YouTube
+        var merged = new List<TrackRow>(localRows);
+        var seen = new HashSet<string>(merged.Select(r => $"local:{r.Id}"), StringComparer.OrdinalIgnoreCase);
+        foreach (var f in _favorites.Where(f => f.Kind == FavoriteKind.Track && f.Service != "local" && f.Track is not null))
+        {
+            if (seen.Add($"{f.Service}:{f.Id}")) merged.Add(Online.Register(f.Track!));
+        }
+
+        var remoteSources = ConnectedServicesFor(home);
+        if (remoteSources.Count > 0)
+        {
+            if (merged.Count == 0) Status = Loc.T("Cargando canciones guardadas…");
+            var tasks = remoteSources.Select(async svc =>
+            {
+                try { return (await svc.ListTracksPageAsync("liked", 0, PageSize)).Tracks; }
+                catch { return (IReadOnlyList<RemoteTrack>)[]; }
+            });
+            var remotePages = await Task.WhenAll(tasks);
+            if (_groupSection is not null || SelectedHomeSource != home || InSearchMode || ShowHome) return;
+            foreach (var list in remotePages)
+                foreach (var t in list)
+                    if (seen.Add($"{t.Service}:{t.Id}")) merged.Add(Online.Register(t));
+            Status = "";
+        }
+        ShowTracksPaged(merged);
+    }
+
+    private List<IMusicService> ConnectedServicesFor(HomeSource home)
+    {
+        var list = new List<IMusicService>();
+        if (home is HomeSource.All or HomeSource.Spotify && Accounts.Spotify.Connected) list.Add(Accounts.Spotify.Service);
+        if (home is HomeSource.All or HomeSource.Tidal && Accounts.Tidal.Connected) list.Add(Accounts.Tidal.Service);
+        if (home is HomeSource.All or HomeSource.YouTube && Accounts.YouTube.Connected) list.Add(Accounts.YouTube.Service);
+        return list;
+    }
+
+    private async Task LoadUnifiedAlbumsAsync()
+    {
+        Groups.Clear();
+        ShowGroups = true;
+        IsEmpty = false;
+        var home = SelectedHomeSource;
+        var showBadge = home == HomeSource.All;
+        var items = new List<GroupListItem>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (home is HomeSource.All or HomeSource.Local)
+        {
+            foreach (var a in _repo.Albums())
+            {
+                var aid = a.Id.ToString();
+                seen.Add($"local:{aid}");
+                items.Add(new GroupListItem(a, "local", showBadge, FavoriteKind.Album, IsFavorite(FavoriteKind.Album, "local", aid), aid));
+            }
+        }
+
+        foreach (var f in _favorites.Where(f => f.Kind == FavoriteKind.Album && f.Service != "local" && SourceBadgeHelper.Matches(f.Service, home)))
+        {
+            if (!seen.Add($"{f.Service}:{f.Id}")) continue;
+            var rAlb = new RemoteAlbum(f.Service, f.Id, f.Name, f.Extra ?? "", null, f.Count, f.CoverUrl);
+            items.Add(new GroupListItem(new GroupRow(0, f.Name, f.Count, f.Extra), f.Service, showBadge, FavoriteKind.Album, true, f.Id, f.CoverUrl, remoteAlbum: rAlb));
+        }
+
+        var remoteSources = ConnectedServicesFor(home);
+        if (remoteSources.Count > 0)
+        {
+            Status = Loc.T("Cargando álbumes guardados…");
+            var tasks = remoteSources.Select(async svc =>
+            {
+                try { return (svc, Albums: await svc.SavedAlbumsAsync()); }
+                catch { return (svc, Albums: (IReadOnlyList<RemoteAlbum>)[]); }
+            });
+            var results = await Task.WhenAll(tasks);
+            if (_groupSection != Section.Albums || SelectedHomeSource != home || InSearchMode || ShowHome) return;
+            foreach (var res in results)
+            {
+                foreach (var a in res.Albums)
+                {
+                    if (!seen.Add($"{a.Service}:{a.Id}")) continue;
+                    var extra = string.Join(" · ", new[] { a.Artist, a.Year?.ToString() }.Where(s => !string.IsNullOrEmpty(s)));
+                    items.Add(new GroupListItem(new GroupRow(0, a.Title, a.TrackCount, extra), a.Service, showBadge, FavoriteKind.Album, true, a.Id, a.CoverUrl, remoteAlbum: a));
+                }
+            }
+            Status = "";
+        }
+        else Status = "";
+
+        Groups.Clear();
+        foreach (var item in items.OrderByDescending(i => i.IsFavorite).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
+            Groups.Add(item);
+        IsEmpty = Groups.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
+    }
+
+    private async Task LoadUnifiedArtistsAsync()
+    {
+        Groups.Clear();
+        ShowGroups = true;
+        IsEmpty = false;
+        var home = SelectedHomeSource;
+        var showBadge = home == HomeSource.All;
+        var items = new List<GroupListItem>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (home is HomeSource.All or HomeSource.Local)
+        {
+            foreach (var a in _repo.Artists())
+            {
+                var aid = a.Id.ToString();
+                seen.Add($"local:{aid}");
+                items.Add(new GroupListItem(a, "local", showBadge, FavoriteKind.Artist, IsFavorite(FavoriteKind.Artist, "local", aid), aid));
+            }
+        }
+
+        foreach (var f in _favorites.Where(f => f.Kind == FavoriteKind.Artist && f.Service != "local" && SourceBadgeHelper.Matches(f.Service, home)))
+        {
+            if (!seen.Add($"{f.Service}:{f.Id}")) continue;
+            var rArt = new RemoteArtist(f.Service, f.Id, f.Name, f.CoverUrl);
+            items.Add(new GroupListItem(new GroupRow(0, f.Name, 0), f.Service, showBadge, FavoriteKind.Artist, true, f.Id, f.CoverUrl, remoteArtist: rArt));
+        }
+
+        var remoteSources = ConnectedServicesFor(home);
+        if (remoteSources.Count > 0)
+        {
+            Status = Loc.T("Cargando artistas guardados…");
+            var tasks = remoteSources.Select(async svc =>
+            {
+                try { return (svc, Artists: await svc.SavedArtistsAsync()); }
+                catch { return (svc, Artists: (IReadOnlyList<RemoteArtist>)[]); }
+            });
+            var results = await Task.WhenAll(tasks);
+            if (_groupSection != Section.Artists || SelectedHomeSource != home || InSearchMode || ShowHome) return;
+            foreach (var res in results)
+            {
+                foreach (var a in res.Artists)
+                {
+                    if (!seen.Add($"{a.Service}:{a.Id}")) continue;
+                    items.Add(new GroupListItem(new GroupRow(0, a.Name, 0), a.Service, showBadge, FavoriteKind.Artist, true, a.Id, a.CoverUrl, remoteArtist: a));
+                }
+            }
+            Status = "";
+        }
+        else Status = "";
+
+        Groups.Clear();
+        foreach (var item in items.OrderByDescending(i => i.IsFavorite).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
+            Groups.Add(item);
+        IsEmpty = Groups.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
+    }
+
+    private async Task LoadUnifiedPlaylistsAsync()
+    {
+        Groups.Clear();
+        ShowGroups = true;
+        IsEmpty = false;
+        var home = SelectedHomeSource;
+        var includeLocal = home is HomeSource.All or HomeSource.Local;
+        var items = new List<GroupListItem>();
+        var showBadge = home == HomeSource.All;
+
+        if (includeLocal)
+        {
+            foreach (var p in _playlists.List())
+            {
+                var pid = p.Id.ToString();
+                items.Add(new GroupListItem(
+                    new GroupRow(p.Id, p.Name, p.Count),
+                    sourceId: "local",
+                    showSourceBadge: showBadge,
+                    favoriteKind: FavoriteKind.Playlist,
+                    isFavorite: IsFavorite(FavoriteKind.Playlist, "local", pid),
+                    itemId: pid));
+            }
+        }
+
+        var remoteSources = ConnectedServicesFor(home);
+        if (remoteSources.Count > 0)
+        {
+            if (home != HomeSource.All && !remoteSources[0].SignedIn)
+            {
+                SelectedNav = N(Section.Accounts);
+                return;
+            }
+            Status = Loc.T("Cargando tus listas…");
+            var tasks = remoteSources.Select(async svc =>
+            {
+                try { return (svc, Lists: await svc.ListsAsync(), Err: (string?)null); }
+                catch (Exception ex) { return (svc, Lists: (IReadOnlyList<RemoteList>)[], Err: ex.Message); }
+            });
+            var results = await Task.WhenAll(tasks);
+            if (_groupSection != Section.Playlists || SelectedHomeSource != home || InSearchMode || ShowHome) return;
+
+            foreach (var res in results)
+            {
+                foreach (var l in res.Lists)
+                {
+                    items.Add(new GroupListItem(
+                        new GroupRow(0, l.Name, l.Count),
+                        sourceId: res.svc.Id,
+                        showSourceBadge: showBadge,
+                        favoriteKind: FavoriteKind.Playlist,
+                        isFavorite: IsFavorite(FavoriteKind.Playlist, res.svc.Id, l.Id),
+                        itemId: l.Id,
+                        coverUrl: l.CoverUrl,
+                        remoteList: l));
+                }
+            }
+            var firstErr = results.FirstOrDefault(r => r.Err is not null).Err;
+            Status = "";
+            if (items.Count == 0 && firstErr is not null) ShowToast(firstErr, ToastKind.Error);
+        }
+        else
+        {
+            Status = "";
+        }
+
+        Groups.Clear();
+        foreach (var item in items.OrderByDescending(i => i.IsFavorite))
+            Groups.Add(item);
+        IsEmpty = Groups.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
+    }
+
+    private async Task OpenRemotePlaylistByIdAsync(string svcId, string listId, string title, string? coverUrl = null)
+    {
+        var svc = _accountsService(svcId);
+        if (svc is null) return;
+        if (!svc.SignedIn) { SelectedNav = N(Section.Accounts); return; }
+        InSearchMode = false;
+        ShowFavoriteTabs = false;
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        Tab = 0;
+        ShowPlaylistTools = false;
+        _groupSection ??= Section.Playlists;
+        var ctx = new FavoriteItemEntry(FavoriteKind.Playlist, svcId, listId, title, 0, SourceBadgeHelper.Label(svcId), coverUrl);
+        await OpenPagedRemoteTracksAsync(
+            title,
+            offset => PaginateServiceAsync(async () =>
+            {
+                var p = await svc.ListTracksPageAsync(listId, offset, PageSize);
+                return new TrackRowPage(p.Tracks.Select(Online.Register).ToList(), p.Total, p.Offset, p.Limit, p.HasMore);
+            }),
+            ctx);
+    }
+
+    private IMusicService? _accountsService(string svcId) => Accounts.ServiceOf(svcId);
+
+    private static async Task<TrackRowPage> PaginateServiceAsync(Func<Task<TrackRowPage>> fn) => await fn();
+
+    public void OpenGroup(GroupListItem g)
+    {
+        if (_searchGroupKind is { } kind) { _ = OpenSearchGroupAsync(kind, g); return; }
+        ShowFavoriteTabs = false;
+        if (g.FavoriteKind == FavoriteKind.Playlist)
+        {
+            if (g.SourceId == "local")
+            {
+                var pid = g.ItemId;
+                var lid = long.TryParse(pid, out var parsed) ? parsed : g.Row.Id;
+                _openPlaylist = lid;
+                Header = g.Name;
+                ShowPlaylistTools = false;
+                SetPlaylistFavoriteCtx(new FavoriteItemEntry(FavoriteKind.Playlist, "local", pid, g.Name, g.Count));
+                ShowTracksPaged(_playlists.Tracks(lid));
+                CanGoBack = true;
+                return;
+            }
+            _ = OpenRemotePlaylistByIdAsync(g.SourceId, g.ItemId, g.Name, g.CoverUrl);
+            return;
+        }
+        if (g.FavoriteKind == FavoriteKind.Album && g.SourceId != "local")
+        {
+            var alb = g.RemoteAlbum ?? new RemoteAlbum(g.SourceId, g.ItemId, g.Name, g.Extra ?? "", null, g.Count, g.CoverUrl);
+            var ctx = new FavoriteItemEntry(FavoriteKind.Album, alb.Service, alb.Id, alb.Title, alb.TrackCount, g.Extra, alb.CoverUrl);
+            _ = OpenPagedRemoteTracksAsync(alb.Title, offset => Online.AlbumTracksPageAsync(alb, offset, PageSize), ctx);
+            return;
+        }
+        if (g.FavoriteKind == FavoriteKind.Artist && g.SourceId != "local")
+        {
+            var art = g.RemoteArtist ?? new RemoteArtist(g.SourceId, g.ItemId, g.Name, g.CoverUrl);
+            var ctx = new FavoriteItemEntry(FavoriteKind.Artist, art.Service, art.Id, art.Name, 0, null, art.CoverUrl);
+            _ = OpenPagedRemoteTracksAsync(art.Name, async offset =>
+            {
+                if (offset > 0) return new TrackRowPage([], 0, offset, PageSize, false);
+                var list = await Online.ArtistTracksAsync(art);
+                return new TrackRowPage(list, list.Count, 0, PageSize, false);
+            }, ctx);
+            return;
+        }
+
+        var f = g.FavoriteKind switch
+        {
+            FavoriteKind.Album => new TrackFilter(AlbumId: g.Row.Id),
+            FavoriteKind.Artist => new TrackFilter(ArtistId: g.Row.Id),
+            _ => _groupSection switch
+            {
+                Section.Albums => new TrackFilter(AlbumId: g.Row.Id), Section.Artists => new TrackFilter(ArtistId: g.Row.Id),
+                Section.Genres => new TrackFilter(GenreId: g.Row.Id), Section.Years => new TrackFilter(Year: (int)g.Row.Id),
+                Section.Composers => new TrackFilter(ComposerId: g.Row.Id), _ => new TrackFilter(FolderId: g.Row.Id),
+            },
         };
         var back = _groupSection;
         Header = g.Name;
-        ShowTracks(_repo.Tracks(f));
+        SetPlaylistFavoriteCtx(g.ToFavoriteEntry());
+        ShowTracksPaged(_repo.Tracks(f));
         _groupSection = back;       // para "volver"
         CanGoBack = true;
     }
 
-    private async Task OpenRemoteSearchGroupAsync(SearchFilter kind, GroupRow g)
+    private async Task OpenSearchGroupAsync(SearchFilter kind, GroupListItem g)
     {
-        var idx = (int)g.Id;
-        Tracks.Clear(); ShowGroups = false; IsEmpty = false;
-        Header = g.Name; CanGoBack = true; Status = Loc.F("Cargando «{0}»…", g.Name);
-        try
+        if (g.SourceId == "local")
         {
-            IReadOnlyList<TrackRow> rows = kind switch
+            var f = kind switch
             {
-                SearchFilter.Albums when idx >= 0 && idx < _searchAlbums.Count => await Online.AlbumTracksAsync(_searchAlbums[idx]),
-                SearchFilter.Artists when idx >= 0 && idx < _searchArtists.Count => await Online.ArtistTracksAsync(_searchArtists[idx]),
-                SearchFilter.Playlists when idx >= 0 && idx < _searchPlaylists.Count => await Online.PlaylistTracksAsync(_searchPlaylists[idx]),
-                _ => [],
+                SearchFilter.Albums => new TrackFilter(AlbumId: g.Row.Id),
+                SearchFilter.Artists => new TrackFilter(ArtistId: g.Row.Id),
+                _ => new TrackFilter(),
             };
-            ShowTracks(rows);
-            Status = rows.Count == 0 ? Loc.T("Sin pistas para mostrar.") : "";
+            Header = g.Name;
+            CanGoBack = true;
+            SetPlaylistFavoriteCtx(g.ToFavoriteEntry());
+            if (kind == SearchFilter.Playlists)
+            {
+                _openPlaylist = g.Row.Id;
+                ShowTracksPaged(_playlists.Tracks(g.Row.Id));
+            }
+            else
+            {
+                ShowTracksPaged(_repo.Tracks(f));
+            }
+            return;
         }
-        catch (Exception ex) { Status = ex.Message; }
+
+        if (kind == SearchFilter.Playlists && g.RemotePlaylist is { } pl)
+        {
+            var ctx = new FavoriteItemEntry(FavoriteKind.Playlist, pl.Service, pl.Id, pl.Name, pl.TrackCount, pl.Owner, pl.CoverUrl);
+            await OpenPagedRemoteTracksAsync(pl.Name, offset => Online.PlaylistTracksPageAsync(pl, offset, PageSize), ctx);
+            return;
+        }
+        if (kind == SearchFilter.Albums && g.RemoteAlbum is { } alb)
+        {
+            var ctx = new FavoriteItemEntry(FavoriteKind.Album, alb.Service, alb.Id, alb.Title, alb.TrackCount, g.Extra, alb.CoverUrl);
+            await OpenPagedRemoteTracksAsync(alb.Title, offset => Online.AlbumTracksPageAsync(alb, offset, PageSize), ctx);
+            return;
+        }
+        if (kind == SearchFilter.Artists && g.RemoteArtist is { } art)
+        {
+            var ctx = new FavoriteItemEntry(FavoriteKind.Artist, art.Service, art.Id, art.Name, 0, null, art.CoverUrl);
+            await OpenPagedRemoteTracksAsync(art.Name, async offset =>
+            {
+                if (offset > 0) return new TrackRowPage([], 0, offset, PageSize, false);
+                var list = await Online.ArtistTracksAsync(art);
+                return new TrackRowPage(list, list.Count, 0, PageSize, false);
+            }, ctx);
+        }
     }
+
+    private readonly List<GroupListItem> _savedSearchGroups = [];
 
     [RelayCommand]
     private void Back()
     {
-        if (_searchGroupKind is { } kind && !ShowGroups)
+        SetPlaylistFavoriteCtx(null);
+        ResetPagination();
+        if (_searchGroupKind is not null && !ShowGroups)
         {
             Header = _lastSearchHeader;
             CanGoBack = false;
-            ShowSearchGroups(kind);
+            Groups.Clear();
+            foreach (var g in _savedSearchGroups) Groups.Add(g);
+            ShowGroups = true;
+            IsEmpty = Groups.Count == 0;
+            OnPropertyChanged(nameof(EmptyText));
             return;
         }
         if (_groupSection is { } s) LoadSection(s);
@@ -564,11 +1367,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_suppressSourceReset) return;
 
         _searchCts?.Cancel();
+        _pageCts?.Cancel();
         _searchGroupKind = null;
+        _savedSearchGroups.Clear();
+        SetPlaylistFavoriteCtx(null);
         Tracks.Clear();
         Groups.Clear();
-        _remoteLists = [];
-        _searchAlbums = []; _searchArtists = []; _searchPlaylists = [];
+        ResetPagination();
+
+        InSearchMode = true;
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        Tab = 2;
+        CanGoBack = false;
+        ShowPlaylistTools = false;
+        HeaderLogo = null;
+        HeaderGlyph = "\uE721";
+        HeaderColor = "#6E7FD8";
 
         if (!string.IsNullOrWhiteSpace(SearchText))
         {
@@ -576,35 +1390,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (value.Source == SearchSource.Local)
-        {
-            LoadSection(SelectedNav?.Section is not (Section.Spotify or Section.Tidal) ? SelectedNav!.Section : Section.Songs);
-            return;
-        }
-
-        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
-        CanGoBack = false;
-        HeaderLogo = null;
-        if (value.Source == SearchSource.Spotify)
-        {
-            if (Accounts.Spotify.Connected) { _groupSection = Section.Spotify; SelectedNav = N(Section.Spotify); }
-            else { Header = "Spotify"; ShowGroups = false; IsEmpty = true; Status = Loc.T("Conectá tu cuenta de Spotify en Menú ▸ Cuentas para buscar aquí."); }
-        }
-        else if (value.Source == SearchSource.Tidal)
-        {
-            if (Accounts.Tidal.Connected) { _groupSection = Section.Tidal; SelectedNav = N(Section.Tidal); }
-            else { Header = "TIDAL"; ShowGroups = false; IsEmpty = true; Status = Loc.T("Conectá tu cuenta de TIDAL en Menú ▸ Cuentas para buscar aquí."); }
-        }
-        else
-        {
-            Header = "YouTube"; ShowGroups = false; IsEmpty = true;
-            Status = Loc.T("Escribí para buscar en YouTube.");
-        }
+        Header = Loc.T("Buscar");
+        ShowGroups = false;
+        IsEmpty = true;
+        Status = "";
+        OnPropertyChanged(nameof(EmptyText));
     }
 
     partial void OnSearchTextChanged(string value)
     {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            InSearchMode = true;
+            Tab = 2;
+        }
         OnPropertyChanged(nameof(ShowSearchFilters));
+        OnPropertyChanged(nameof(EmptyText));
         _ = RunSearchAsync(immediate: SelectedSource.Source == SearchSource.Local);
     }
 
@@ -621,117 +1422,268 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var q = SearchText.Trim();
         var src = SelectedSource.Source;
         var filter = SelectedFilter;
+        SetPlaylistFavoriteCtx(null);
 
-        if (src == SearchSource.Local)
+        if (q.Length == 0)
         {
             _searchGroupKind = null;
-            if (q.Length == 0)
+            _savedSearchGroups.Clear();
+            ResetPagination();
+            if (!InSearchMode && src == SearchSource.Local)
             {
                 if (SelectedNav is { } n && n.Section is not (Section.Spotify or Section.Tidal)) LoadSection(n.Section);
                 else LoadSection(Section.Songs);
                 return;
             }
+            Header = Loc.T("Buscar");
+            HeaderLogo = null;
             CanGoBack = false;
-            Header = Loc.F("Resultados para «{0}»", q);
-            if (filter == SearchFilter.Tracks) { ShowTracks(_repo.Search(q)); return; }
-            IReadOnlyList<GroupRow> filtered = filter switch
-            {
-                SearchFilter.Albums => _repo.Albums().Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(),
-                SearchFilter.Artists => _repo.Artists().Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList(),
-                SearchFilter.Playlists => _playlists.List().Where(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(p => new GroupRow(p.Id, p.Name, p.Count)).ToList(),
-                _ => [],
-            };
-            _groupSection = filter switch { SearchFilter.Albums => Section.Albums, SearchFilter.Artists => Section.Artists, _ => Section.Playlists };
-            Groups.Clear(); foreach (var g in filtered) Groups.Add(g);
-            ShowGroups = true; IsEmpty = Groups.Count == 0;
+            Tracks.Clear();
+            Groups.Clear();
+            ShowGroups = false;
+            IsEmpty = true;
+            Status = "";
+            OnPropertyChanged(nameof(EmptyText));
             return;
         }
 
-        // Fuentes remotas: nunca muestran pistas locales.
-        if (q.Length == 0)
-        {
-            _searchGroupKind = null;
-            if (src == SearchSource.Spotify && Accounts.Spotify.Connected) { _groupSection = Section.Spotify; await LoadRemoteLists(Section.Spotify); }
-            else if (src == SearchSource.Tidal && Accounts.Tidal.Connected) { _groupSection = Section.Tidal; await LoadRemoteLists(Section.Tidal); }
-            else { Tracks.Clear(); Groups.Clear(); ShowGroups = false; IsEmpty = true; Status = ""; }
-            return;
-        }
-
-        if (!immediate)
+        if (src != SearchSource.Local && !immediate)
         {
             try { await Task.Delay(420, cts.Token); }
             catch (OperationCanceledException) { return; }
         }
 
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        InSearchMode = true;
+        Tab = 2;
+        HeaderLogo = null;
+        HeaderGlyph = "\uE721";
+        HeaderColor = "#6E7FD8";
+        CanGoBack = false;
+        ShowPlaylistTools = false;
+        _searchGroupKind = null;
+        _savedSearchGroups.Clear();
+
+        var searchHeader = Loc.F("Buscar: «{0}»", q);
+        _lastSearchHeader = searchHeader;
+
+        if (src == SearchSource.Local)
+        {
+            Header = searchHeader;
+            Status = "";
+            ShowLocalSearchResults(q, filter);
+            return;
+        }
+
         var label = SelectedSource.Label;
         Status = Loc.F("Buscando «{0}» en {1}…", q, label);
-        Tracks.Clear(); Groups.Clear(); _searchGroupKind = null;
+        Tracks.Clear(); Groups.Clear(); ResetPagination();
         try
         {
-            var res = await Online.SearchAsync(src, q, filter, cts.Token);
+            var localTask = src == SearchSource.All
+                ? Task.Run<(IReadOnlyList<TrackRow> Tracks, IReadOnlyList<GroupListItem> Groups)?>(() => LocalSearchSnapshot(q, filter), cts.Token)
+                : null;
+            var remoteTask = Online.SearchAsync(src, q, filter, cts.Token);
+            var res = await remoteTask;
+            var localRes = localTask is not null ? await localTask : null;
             if (cts.Token.IsCancellationRequested || SearchText.Trim() != q || SelectedSource.Source != src) return;
 
-            Header = $"{label}: «{q}»";
-            _lastSearchHeader = Header;
-            CanGoBack = false;
-            HeaderLogo = src switch
-            {
-                SearchSource.Spotify => RemoteCategories[0],
-                SearchSource.Tidal => RemoteCategories[1],
-                _ => null,
-            };
+            Header = searchHeader;
             if (filter == SearchFilter.Tracks || src == SearchSource.YouTube)
             {
-                ShowTracks(res.Tracks.Select(Online.Register).ToList());
+                var remoteRows = res.Tracks.Select(Online.Register).ToList();
+                var combined = localRes is { Tracks.Count: > 0 }
+                    ? InterleaveTrackRows(localRes.Value.Tracks, remoteRows)
+                    : remoteRows;
+                ShowTracksPaged(combined);
                 Status = Tracks.Count == 0 ? Loc.T("Sin resultados en línea.") : "";
                 return;
             }
 
-            _searchAlbums = res.Albums;
-            _searchArtists = res.Artists;
-            _searchPlaylists = res.Playlists;
             _searchGroupKind = filter;
-            ShowSearchGroups(filter);
+            BuildRemoteAndLocalSearchGroups(filter, src == SearchSource.All, localRes?.Groups ?? [], res);
             Status = Groups.Count == 0 ? Loc.T("Sin resultados en línea.") : "";
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Status = ex.Message; IsEmpty = true; }
+        catch (Exception ex) { Status = ""; IsEmpty = true; OnPropertyChanged(nameof(EmptyText)); ShowToast(ex.Message, ToastKind.Error); }
     }
 
-    private void ShowSearchGroups(SearchFilter filter)
+    private void ShowLocalSearchResults(string q, SearchFilter filter)
     {
-        Groups.Clear();
+        if (filter == SearchFilter.Tracks) { ShowTracksPaged(_repo.Search(q)); return; }
+        var list = LocalGroupMatches(q, filter, showBadge: false);
+        _groupSection = filter switch { SearchFilter.Albums => Section.Albums, SearchFilter.Artists => Section.Artists, _ => Section.Playlists };
+        _searchGroupKind = filter;
+        _savedSearchGroups.Clear();
+        _savedSearchGroups.AddRange(list);
+        Groups.Clear(); foreach (var g in list) Groups.Add(g);
+        ShowGroups = true; IsEmpty = Groups.Count == 0; OnPropertyChanged(nameof(EmptyText));
+    }
+
+    private (IReadOnlyList<TrackRow> Tracks, IReadOnlyList<GroupListItem> Groups) LocalSearchSnapshot(string q, SearchFilter filter) =>
+        filter == SearchFilter.Tracks
+            ? (_repo.Search(q), [])
+            : ([], LocalGroupMatches(q, filter, showBadge: true));
+
+    private IReadOnlyList<GroupListItem> LocalGroupMatches(string q, SearchFilter filter, bool showBadge) => filter switch
+    {
+        SearchFilter.Albums => _repo.Albums()
+            .Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Select(g => new GroupListItem(g, "local", showBadge, FavoriteKind.Album, IsFavorite(FavoriteKind.Album, "local", g.Id.ToString()), g.Id.ToString()))
+            .ToList(),
+        SearchFilter.Artists => _repo.Artists()
+            .Where(g => g.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Select(g => new GroupListItem(g, "local", showBadge, FavoriteKind.Artist, IsFavorite(FavoriteKind.Artist, "local", g.Id.ToString()), g.Id.ToString()))
+            .ToList(),
+        SearchFilter.Playlists => _playlists.List()
+            .Where(p => p.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .Select(p =>
+            {
+                var pid = p.Id.ToString();
+                return new GroupListItem(new GroupRow(p.Id, p.Name, p.Count), "local", showBadge, FavoriteKind.Playlist, IsFavorite(FavoriteKind.Playlist, "local", pid), pid);
+            })
+            .ToList(),
+        _ => [],
+    };
+
+    private static IReadOnlyList<TrackRow> InterleaveTrackRows(IReadOnlyList<TrackRow> a, IReadOnlyList<TrackRow> b)
+    {
+        var merged = new List<TrackRow>(a.Count + b.Count);
+        var max = Math.Max(a.Count, b.Count);
+        for (int i = 0; i < max; i++)
+        {
+            if (i < a.Count) merged.Add(a[i]);
+            if (i < b.Count) merged.Add(b[i]);
+        }
+        return merged;
+    }
+
+    private void BuildRemoteAndLocalSearchGroups(SearchFilter filter, bool showBadge, IReadOnlyList<GroupListItem> localGroups, SearchResults res)
+    {
+        var items = new List<GroupListItem>(localGroups);
         switch (filter)
         {
             case SearchFilter.Albums:
-                for (var i = 0; i < _searchAlbums.Count; i++)
+                foreach (var a in res.Albums)
                 {
-                    var a = _searchAlbums[i];
                     var extra = string.Join(" · ", new[] { a.Artist, a.Year?.ToString() }.Where(s => !string.IsNullOrEmpty(s)));
-                    Groups.Add(new GroupRow(i, a.Title, a.TrackCount, extra));
+                    items.Add(new GroupListItem(new GroupRow(0, a.Title, a.TrackCount, extra), a.Service, showBadge, FavoriteKind.Album, IsFavorite(FavoriteKind.Album, a.Service, a.Id), a.Id, a.CoverUrl, remoteAlbum: a));
                 }
                 break;
             case SearchFilter.Artists:
-                for (var i = 0; i < _searchArtists.Count; i++)
-                    Groups.Add(new GroupRow(i, _searchArtists[i].Name, 0));
+                foreach (var a in res.Artists)
+                    items.Add(new GroupListItem(new GroupRow(0, a.Name, 0), a.Service, showBadge, FavoriteKind.Artist, IsFavorite(FavoriteKind.Artist, a.Service, a.Id), a.Id, a.CoverUrl, remoteArtist: a));
                 break;
             case SearchFilter.Playlists:
-                for (var i = 0; i < _searchPlaylists.Count; i++)
-                {
-                    var p = _searchPlaylists[i];
-                    Groups.Add(new GroupRow(i, p.Name, p.TrackCount, p.Owner));
-                }
+                foreach (var p in res.Playlists)
+                    items.Add(new GroupListItem(new GroupRow(0, p.Name, p.TrackCount, p.Owner), p.Service, showBadge, FavoriteKind.Playlist, IsFavorite(FavoriteKind.Playlist, p.Service, p.Id), p.Id, p.CoverUrl, remotePlaylist: p));
                 break;
         }
+        _savedSearchGroups.Clear();
+        _savedSearchGroups.AddRange(items);
+        Groups.Clear();
+        foreach (var item in items) Groups.Add(item);
         ShowGroups = true;
         IsEmpty = Groups.Count == 0;
+        OnPropertyChanged(nameof(EmptyText));
     }
 
-    private void ShowTracks(IReadOnlyList<TrackRow> rows)
+    private void ResetPagination()
+    {
+        _localPagedAll = null;
+        _remotePageLoader = null;
+        CurrentPage = 1;
+        TotalPages = 1;
+        TotalTrackCount = 0;
+        ShowPagination = false;
+    }
+
+    private void ShowTracksPaged(IReadOnlyList<TrackRow> rows, int page = 1)
+    {
+        _remotePageLoader = null;
+        _localPagedAll = rows;
+        var total = rows.Count;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+        var safePage = Math.Clamp(page, 1, totalPages);
+        var offset = (safePage - 1) * PageSize;
+        ApplyTrackPage(rows.Skip(offset).Take(PageSize).ToList(), safePage, totalPages, total, offset);
+    }
+
+    private async Task OpenPagedRemoteTracksAsync(string header, Func<int, Task<TrackRowPage>> fetchPage, FavoriteItemEntry? favoriteCtx = null, int page = 1)
+    {
+        _pageCts?.Cancel();
+        _pageCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _pageCts = cts;
+
+        _localPagedAll = null;
+        _remotePageLoader = fetchPage;
+        SetPlaylistFavoriteCtx(favoriteCtx);
+        Header = header;
+        CanGoBack = true;
+        ShowPlaylistTools = false;
+        Tracks.Clear();
+        ShowGroups = false;
+        IsEmpty = false;
+        Status = page == 1 ? Loc.F("Cargando «{0}»…", header) : Loc.F("Cargando página {0}…", page);
+
+        try
+        {
+            var offset = (page - 1) * PageSize;
+            var res = await fetchPage(offset);
+            if (cts.Token.IsCancellationRequested || Header != header) return;
+            var effectiveTotal = Math.Max(res.Total, res.Offset + res.Tracks.Count + (res.HasMore ? 1 : 0));
+            var totalPages = Math.Max(1, (int)Math.Ceiling(effectiveTotal / (double)PageSize));
+            ApplyTrackPage(res.Tracks, page, totalPages, res.Total, offset);
+            Status = res.Tracks.Count == 0 ? Loc.T("Sin pistas para mostrar.") : "";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Status = "";
+            IsEmpty = Tracks.Count == 0;
+            OnPropertyChanged(nameof(EmptyText));
+            ShowToast(ex.Message, ToastKind.Error);
+        }
+    }
+
+    private void ApplyTrackPage(IReadOnlyList<TrackRow> slice, int page, int totalPages, int totalCount, int offset)
     {
         Tracks.Clear();
-        var i = 1; foreach (var r in rows) Tracks.Add(new TrackItem(r, i++));
-        ShowGroups = false; IsEmpty = Tracks.Count == 0;
+        var i = offset + 1;
+        foreach (var r in slice) Tracks.Add(new TrackItem(r, i++, IsTrackFavorite(r)));
+        ShowGroups = false;
+        IsEmpty = Tracks.Count == 0;
+        CurrentPage = page;
+        TotalPages = totalPages;
+        TotalTrackCount = totalCount;
+        ShowPagination = totalPages > 1 || page > 1;
+        OnPropertyChanged(nameof(EmptyText));
+    }
+
+    [RelayCommand]
+    private async Task PrevPageAsync()
+    {
+        if (!HasPrevPage) return;
+        await GoToPageAsync(CurrentPage - 1);
+    }
+
+    [RelayCommand]
+    private async Task NextPageAsync()
+    {
+        if (!HasNextPage) return;
+        await GoToPageAsync(CurrentPage + 1);
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        if (_localPagedAll is not null)
+        {
+            ShowTracksPaged(_localPagedAll, page);
+            return;
+        }
+        if (_remotePageLoader is not null)
+            await OpenPagedRemoteTracksAsync(Header, _remotePageLoader, _currentFavoriteCtx, page);
     }
 
     // ---- listas y cola ----
@@ -747,14 +1699,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public long CreatePlaylistNamed(string name) => _playlists.Create(name);
-    public void AddToPlaylist(long playlistId, IEnumerable<TrackItem> items) { _playlists.Add(playlistId, items.Select(i => i.Row.Id).Where(id => id > 0)); Status = Loc.T("Agregado a la lista"); }   // las pistas en línea (id 0) no están en la biblioteca
+    public void AddToPlaylist(long playlistId, IEnumerable<TrackItem> items) { _playlists.Add(playlistId, items.Select(i => i.Row.Id).Where(id => id > 0)); ShowToast(Loc.T("Agregado a la lista"), ToastKind.Info); }   // las pistas en línea (id 0) no están en la biblioteca
     public void RemoveFromPlaylist(TrackItem t)
     {
         if (_openPlaylist is not { } id) return;
-        _playlists.RemoveAt(id, Tracks.IndexOf(t));
-        ShowTracks(_playlists.Tracks(id));
+        var globalIndex = (CurrentPage - 1) * PageSize + Tracks.IndexOf(t);
+        _playlists.RemoveAt(id, globalIndex);
+        ShowTracksPaged(_playlists.Tracks(id), CurrentPage);
     }
-    public void DeletePlaylist(GroupRow g) { if (_groupSection == Section.Playlists && !InPlaylist) { _playlists.Delete(g.Id); LoadSection(Section.Playlists); } }
+    public void DeletePlaylist(GroupListItem g) { if (_groupSection == Section.Playlists && !InPlaylist && g.SourceId == "local") { _playlists.Delete(g.Row.Id); LoadSection(Section.Playlists); } }
     public void EnqueueTracks(IEnumerable<TrackItem> items) { foreach (var i in items) _pc?.Enqueue(i.Row); RefreshQueue(); }
     public void PlayNextTracks(IEnumerable<TrackItem> items) { foreach (var i in items.Reverse()) _pc?.PlayNext(i.Row); RefreshQueue(); }
     public void RemoveFromQueue(int i) { _pc?.RemoveAt(i); RefreshQueue(); }
@@ -775,6 +1728,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (Scanning) return;
         Scanning = true;
         string msg;
+        var failed = false;
         try
         {
             // Los avances llegan encolados en el hilo de UI y pueden demorarse más que el fin del escaneo: se descartan si ya terminó.
@@ -782,9 +1736,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var r = await _scanner.ScanAsync(folder, prog);
             msg = Loc.F("Listo: {0} nuevas, {1} actualizadas, {2} quitadas ({3:F1} s)", r.Added, r.Updated, r.Removed, r.Elapsed.TotalSeconds);
         }
-        catch (Exception ex) { msg = Loc.T("Error al escanear: ") + ex.Message; }
+        catch (Exception ex) { failed = true; msg = Loc.T("Error al escanear: ") + ErrorLocalizer.Format(ex.Message); }
         Scanning = false;
-        Status = msg;
+        Status = "";
+        ShowToast(msg, failed ? ToastKind.Error : ToastKind.Info);
         if (SelectedNav is { } n) LoadSection(n.Section);
     }
 
@@ -842,9 +1797,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand] private void ToggleQueue() { ShowQueue = !ShowQueue; if (ShowQueue) RefreshQueue(); }
 
-    public void SeekTo(double ms) => _pc?.Seek(TimeSpan.FromMilliseconds(ms));
+    public void SeekTo(double ms)
+    {
+        _pc?.Seek(TimeSpan.FromMilliseconds(ms));
+        if (!_applyingRemoteConnect && _pc?.Current is { } cur && RemoteTrack.ParseUri(cur.Path) is ("spotify", _))
+            _ = Accounts.Spotify.Api.SyncConnectAsync("seek", positionMs: (long)ms);
+    }
 
-    partial void OnIsPlayingChanged(bool value) => OnPropertyChanged(nameof(PlayGlyph));
+    partial void OnIsPlayingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PlayGlyph));
+        if (!_applyingRemoteConnect && _pc?.Current is { } cur && RemoteTrack.ParseUri(cur.Path) is ("spotify", _))
+            _ = Accounts.Spotify.Api.SyncConnectAsync(value ? "play" : "pause");
+    }
     partial void OnVolumeChanged(double value) { Sound?.PullVolume(value); if (_player is not null && _fadeBase < 0) _player.Volume = (float)value; }
 
     private void RefreshQueue()
@@ -854,17 +1819,55 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var i = 1; foreach (var r in _pc.Queue.Items) Queue.Add(new TrackItem(r, i++));
     }
 
+    private int _connectPollTick;
+    private bool _pollingConnect;
+    private bool _applyingRemoteConnect;
+
     private void OnTick()
     {
         if (_pc is null) return;
-        try { _pc.Tick(); } catch (Exception ex) { Status = ex.Message; }
+        try { _pc.Tick(); } catch (Exception ex) { ShowToast(ex.Message, ToastKind.Error); }
         SleepTick();
+        if (Accounts.Spotify.Connected && ++_connectPollTick >= 10)
+        {
+            _connectPollTick = 0;
+            if (!_pollingConnect) _ = PollSpotifyConnectAsync();
+        }
         if (_pc.Now is not { } n) return;
         DurationMs = Math.Max(1, n.Duration.TotalMilliseconds);
         DurationText = TrackItem.Fmt(n.Duration);
         if (!Seeking) { PositionMs = n.Position.TotalMilliseconds; PositionText = TrackItem.Fmt(n.Position); }
         if (ShowLyrics) Lyrics.Tick(n.Position);
         _lastPos = PositionMs; _lastDur = DurationMs;
+    }
+
+    private async Task PollSpotifyConnectAsync()
+    {
+        _pollingConnect = true;
+        try
+        {
+            var events = await Accounts.Spotify.Api.PollConnectEventsAsync();
+            if (events.Count == 0 || _pc is null) return;
+            _applyingRemoteConnect = true;
+            try
+            {
+                foreach (var ev in events)
+                {
+                    if (ev.Kind == "play" && ev.Track is { } rt)
+                    {
+                        var row = Online.Register(rt);
+                        _pc.Play([row], 0, false);
+                        if (ev.PositionMs > 0) _pc.Seek(TimeSpan.FromMilliseconds(ev.PositionMs));
+                        RefreshQueue();
+                    }
+                    else if (ev.Kind == "pause") Pause();
+                    else if (ev.Kind == "resume") Play();
+                    else if (ev.Kind == "seek") _pc.Seek(TimeSpan.FromMilliseconds(ev.PositionMs));
+                }
+            }
+            finally { _applyingRemoteConnect = false; }
+        }
+        finally { _pollingConnect = false; }
     }
 
     private void UpdateNowFormat(TrackRow? t)
@@ -888,10 +1891,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (!ReferenceEquals(_pc?.Current, t)) return;
         UpdateNowFormat(t);
-        if (Online.IsRemote(t.Path) && Waveform is null && Online.TryGetReady(t.Path, out var streamUrl, out _))
+        if (Online.IsRemote(t.Path))
         {
-            var token = _waveCts?.Token ?? CancellationToken.None;
-            _ = LoadWaveformAsync(streamUrl, 0, null, _coverGen, token);
+            if (Online.TryGetStream(t.Path) is { IsFallback: true } && Online.LookupTrack(t.Path) is { } fb)
+                RecordQuickAccess(new QuickAccessSnapshot("yt", QuickAccessKind.YouTubeTrack, fb.Id, fb.Title, $"{fb.Artist} · yt-dlp", CoverUrl: fb.CoverUrl, Track: fb, UpdatedAt: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            if (Waveform is null && Online.TryGetReady(t.Path, out var streamUrl, out _))
+            {
+                var token = _waveCts?.Token ?? CancellationToken.None;
+                _ = LoadWaveformAsync(streamUrl, 0, null, _coverGen, token);
+            }
+        }
+    }
+
+    private void RecordQuickAccess(QuickAccessSnapshot snap)
+    {
+        _quickAccess[snap.Source] = snap;
+        HomePersistence.SaveQuickAccess(_settings, _quickAccess);
+        if (ShowHome) RefreshHomeView();
+    }
+
+    private void RecordPlaybackQuickAccess(TrackRow? t)
+    {
+        if (t is null) return;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (t.Id > 0)
+        {
+            if (t.FolderId > 0 && _repo.Folder(t.FolderId) is { } folder)
+                RecordQuickAccess(new QuickAccessSnapshot("local", QuickAccessKind.LocalFolder, folder.Id.ToString(), folder.Name, folder.Extra ?? Loc.T("Local"), CoverUrl: t.Path, FolderId: folder.Id, UpdatedAt: now));
+            return;
+        }
+        if (RemoteTrack.ParseUri(t.Path) is not var (svc, _)) return;
+        if (svc == "yt" && Online.LookupTrack(t.Path) is { } rt)
+        {
+            RecordQuickAccess(new QuickAccessSnapshot("yt", QuickAccessKind.YouTubeTrack, rt.Id, rt.Title, $"{rt.Artist} · YouTube", CoverUrl: rt.CoverUrl, Track: rt, UpdatedAt: now));
+            return;
+        }
+        if (svc is "spotify" or "tidal" && _currentFavoriteCtx is { Kind: FavoriteKind.Playlist } pl && pl.Service == svc)
+        {
+            var cov = pl.CoverUrl ?? Online.LookupTrack(t.Path)?.CoverUrl;
+            RecordQuickAccess(new QuickAccessSnapshot(svc, QuickAccessKind.Playlist, pl.Id, pl.Name, $"{SourceBadgeHelper.Label(svc)} · Playlist", CoverUrl: cov, UpdatedAt: now));
         }
     }
 
@@ -900,12 +1938,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // "Al terminar esta pista": si la pista cambió porque la anterior llegó a su fin (no por un salto manual), pausa.
         if (_sleepAtEnd && t is not null && _lastDur > 1 && _lastDur - _lastPos < 2500) { Pause(); SetSleep(-1); }
         _nowId = t?.Id ?? 0;
-        NowRating = t is null ? 0 : RatingOf(t);
+        NowRating = t is null ? 0 : (t.Id > 0 ? RatingOf(t) : (IsTrackFavorite(t) ? 5 : 0));
         NowTitle = t?.Title ?? Loc.T("Nada en reproducción");
         NowArtist = t is null ? "" : string.Join(" - ", new[] { t.Artist, t.Album }.Where(s => !string.IsNullOrEmpty(s)));
         UpdateNowFormat(t);
         IsPlaying = _pc?.IsPlaying ?? false;
         Lyrics.SetTrack(t);
+        RecordPlaybackQuickAccess(t);
+        if (!_applyingRemoteConnect && Accounts.Spotify.Connected)
+        {
+            if (t is not null && RemoteTrack.ParseUri(t.Path) is ("spotify", var sid))
+                _ = Accounts.Spotify.Api.SyncConnectAsync("load", sid, 0);
+            else
+                _ = Accounts.Spotify.Api.SyncConnectAsync("pause");
+        }
         var wgen = _coverGen + 1;   // misma generación que usará la carátula
         Waveform = null;
         _waveCts?.Cancel(); _waveCts?.Dispose();
@@ -945,6 +1991,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _timer.Stop();
         _waveCts?.Cancel(); _waveCts?.Dispose();
         _searchCts?.Cancel(); _searchCts?.Dispose();
+        _pageCts?.Cancel(); _pageCts?.Dispose();
+        _toastCts?.Cancel(); _toastCts?.Dispose();
         SaveState();
         Sound.Persist();
         _player?.Dispose();

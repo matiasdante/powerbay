@@ -5,7 +5,9 @@ using PowerBay.Streaming;
 
 namespace PowerBay.App;
 
-public enum SearchSource { Local, Spotify, Tidal, YouTube }
+public enum SearchSource { All, Local, Spotify, Tidal, YouTube }
+
+public sealed record TrackRowPage(IReadOnlyList<TrackRow> Tracks, int Total, int Offset, int Limit, bool HasMore);
 
 public sealed record SearchSourceOption(SearchSource Source, string Label)
 {
@@ -33,8 +35,17 @@ public sealed class OnlineService : IStreamSource
         accounts.Tidal.OnConnectedSuccess = () => _resolver?.MarkServiceUp("tidal");
     }
 
-    private YtDlp Tool => _yt ??= new YtDlp(YtDlp.Find(_ytdlpPath()) ?? throw new YtDlpException(
-        Loc.T("No encontré yt-dlp. Ponelo en la carpeta «tools» junto a PowerBay.exe (o en el PATH) y volvé a intentar.")));
+    private YtDlp Tool
+    {
+        get
+        {
+            var t = _yt ??= new YtDlp(YtDlp.Find(_ytdlpPath()) ?? throw new YtDlpException(
+                Loc.T("No encontré yt-dlp. Ponelo en la carpeta «tools» junto a PowerBay.exe (o en el PATH) y volvé a intentar.")));
+            t.CookiesBrowser = _accounts.YouTube.Api.CookiesBrowser;
+            t.CookiesFile = _accounts.YouTube.Api.CookiesFile;
+            return t;
+        }
+    }
 
     public StreamResolver Resolver
     {
@@ -70,26 +81,20 @@ public sealed class OnlineService : IStreamSource
     public async Task EnsureAsync(string path) =>
         await Resolver.ResolveAsync(Lookup(path) ?? throw new YtDlpException(Loc.T("pista en línea desconocida")));
 
+    public RemoteTrack? LookupTrack(string path) => Lookup(path);
+
     private RemoteTrack? Lookup(string path) =>
         RemoteTrack.ParseUri(path) is var (svc, id) && _known.TryGetValue($"{svc}:{id}", out var t) ? t : null;
 
     // ---- búsqueda por fuente ----
     public async Task<SearchResults> SearchAsync(SearchSource source, string query, SearchFilter filter, CancellationToken ct = default)
     {
+        if (source == SearchSource.All)
+            return await SearchAllAsync(query, filter, ct);
         if (source == SearchSource.YouTube)
-        {
-            if (filter != SearchFilter.Tracks) return SearchResults.Empty;
-            var found = await Tool.SearchAsync(query, 15, ct);
-            var tracks = new List<RemoteTrack>();
-            foreach (var c in found)
-            {
-                if (c.DurationMs <= 0) continue;
-                var t = new RemoteTrack("yt", c.Id, c.Title, c.Channel.Replace(" - Topic", "", StringComparison.OrdinalIgnoreCase), null, c.DurationMs, null, $"https://i.ytimg.com/vi/{c.Id}/hqdefault.jpg");
-                _known[t.Key] = t;
-                tracks.Add(t);
-            }
-            return new SearchResults(tracks, [], [], []);
-        }
+            return await SearchYouTubeAsync(query, filter, ct);
+        if (source == SearchSource.Local)
+            return SearchResults.Empty;
 
         var svcId = source == SearchSource.Spotify ? "spotify" : "tidal";
         var svc = _accounts.ServiceOf(svcId) ?? throw new ServiceException(Loc.T("Servicio no disponible."));
@@ -99,12 +104,79 @@ public sealed class OnlineService : IStreamSource
         return res;
     }
 
-    public async Task<IReadOnlyList<TrackRow>> AlbumTracksAsync(RemoteAlbum album, CancellationToken ct = default)
+    private async Task<SearchResults> SearchAllAsync(string query, SearchFilter filter, CancellationToken ct)
+    {
+        var tasks = new List<Task<(SearchResults? Result, string? Error)>>();
+        foreach (var svc in new[] { _accounts.ServiceOf("spotify"), _accounts.ServiceOf("tidal") })
+        {
+            if (svc is { SignedIn: true })
+                tasks.Add(TrySearchAsync(() => svc.SearchAsync(query, filter, ct)));
+        }
+        if (filter == SearchFilter.Tracks && Available)
+            tasks.Add(TrySearchAsync(() => SearchYouTubeAsync(query, filter, ct)));
+
+        if (tasks.Count == 0) return SearchResults.Empty;
+        var results = await Task.WhenAll(tasks);
+        var ok = results.Where(x => x.Result is not null).Select(x => x.Result!).ToList();
+        if (ok.Count == 0)
+        {
+            var err = results.FirstOrDefault(x => x.Error is not null).Error;
+            if (err is not null) throw new ServiceException(err);
+            return SearchResults.Empty;
+        }
+        foreach (var r in ok)
+            foreach (var t in r.Tracks) _known[t.Key] = t;
+        return new SearchResults(
+            Interleave(ok.Select(r => r.Tracks)),
+            Interleave(ok.Select(r => r.Albums)),
+            Interleave(ok.Select(r => r.Artists)),
+            Interleave(ok.Select(r => r.Playlists)));
+    }
+
+    private static async Task<(SearchResults? Result, string? Error)> TrySearchAsync(Func<Task<SearchResults>> work)
+    {
+        try { return (await work(), null); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { return (null, ex.Message); }
+    }
+
+    private static IReadOnlyList<T> Interleave<T>(IEnumerable<IReadOnlyList<T>> lists)
+    {
+        var arr = lists.Where(l => l.Count > 0).ToList();
+        if (arr.Count == 0) return [];
+        if (arr.Count == 1) return arr[0];
+        var max = arr.Max(l => l.Count);
+        var merged = new List<T>(arr.Sum(l => l.Count));
+        for (int i = 0; i < max; i++)
+            foreach (var l in arr)
+                if (i < l.Count) merged.Add(l[i]);
+        return merged;
+    }
+
+    private async Task<SearchResults> SearchYouTubeAsync(string query, SearchFilter filter, CancellationToken ct)
+    {
+        if (filter != SearchFilter.Tracks) return SearchResults.Empty;
+        var found = await Tool.SearchAsync(query, 15, ct);
+        var tracks = new List<RemoteTrack>();
+        foreach (var c in found)
+        {
+            if (c.DurationMs <= 0) continue;
+            var t = new RemoteTrack("yt", c.Id, c.Title, c.Channel.Replace(" - Topic", "", StringComparison.OrdinalIgnoreCase), null, c.DurationMs, null, $"https://i.ytimg.com/vi/{c.Id}/hqdefault.jpg");
+            _known[t.Key] = t;
+            tracks.Add(t);
+        }
+        return new SearchResults(tracks, [], [], []);
+    }
+
+    public async Task<TrackRowPage> AlbumTracksPageAsync(RemoteAlbum album, int offset = 0, int limit = 50, CancellationToken ct = default)
     {
         var svc = _accounts.ServiceOf(album.Service) ?? throw new ServiceException(Loc.T("Servicio no disponible."));
-        var list = await svc.AlbumTracksAsync(album.Id, ct);
-        return list.Select(Register).ToList();
+        var page = await svc.AlbumTracksPageAsync(album.Id, offset, limit, ct);
+        return new TrackRowPage(page.Tracks.Select(Register).ToList(), page.Total, page.Offset, page.Limit, page.HasMore);
     }
+
+    public async Task<IReadOnlyList<TrackRow>> AlbumTracksAsync(RemoteAlbum album, CancellationToken ct = default) =>
+        (await AlbumTracksPageAsync(album, 0, 50, ct)).Tracks;
 
     public async Task<IReadOnlyList<TrackRow>> ArtistTracksAsync(RemoteArtist artist, CancellationToken ct = default)
     {
@@ -113,12 +185,15 @@ public sealed class OnlineService : IStreamSource
         return list.Select(Register).ToList();
     }
 
-    public async Task<IReadOnlyList<TrackRow>> PlaylistTracksAsync(RemotePlaylist playlist, CancellationToken ct = default)
+    public async Task<TrackRowPage> PlaylistTracksPageAsync(RemotePlaylist playlist, int offset = 0, int limit = 50, CancellationToken ct = default)
     {
         var svc = _accounts.ServiceOf(playlist.Service) ?? throw new ServiceException(Loc.T("Servicio no disponible."));
-        var list = await svc.ListTracksAsync(playlist.Id, ct);
-        return list.Select(Register).ToList();
+        var page = await svc.ListTracksPageAsync(playlist.Id, offset, limit, ct);
+        return new TrackRowPage(page.Tracks.Select(Register).ToList(), page.Total, page.Offset, page.Limit, page.HasMore);
     }
+
+    public async Task<IReadOnlyList<TrackRow>> PlaylistTracksAsync(RemotePlaylist playlist, CancellationToken ct = default) =>
+        (await PlaylistTracksPageAsync(playlist, 0, 50, ct)).Tracks;
 
     /// <summary>Hace conocida una pista remota (para poder resolverla) y devuelve la fila que entra en la cola.</summary>
     public TrackRow Register(RemoteTrack t)
@@ -128,9 +203,11 @@ public sealed class OnlineService : IStreamSource
     }
 
     /// <summary>Carátula de una pista remota, o null.</summary>
-    public async Task<byte[]?> CoverAsync(string path)
+    public Task<byte[]?> CoverAsync(string path) =>
+        Lookup(path)?.CoverUrl is { } u ? CoverUrlAsync(u) : Task.FromResult<byte[]?>(null);
+
+    public async Task<byte[]?> CoverUrlAsync(string url)
     {
-        if (Lookup(path)?.CoverUrl is not { } u) return null;
-        try { return await Http.GetByteArrayAsync(u); } catch { return null; }
+        try { return await Http.GetByteArrayAsync(url); } catch { return null; }
     }
 }

@@ -76,12 +76,14 @@ public abstract partial class AccountViewModel : ObservableObject, IDisposable
         finally { Busy = false; }
     }
 
+    protected virtual string ConnectingMessage => Loc.T("Abriendo el navegador para autorizar…");
+
     [RelayCommand]
     private async Task Connect()
     {
         if (Busy) return;
         Busy = true;
-        Message = Loc.T("Abriendo el navegador para autorizar…");
+        Message = ConnectingMessage;
         _cts = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         try
         {
@@ -91,7 +93,7 @@ public abstract partial class AccountViewModel : ObservableObject, IDisposable
             OnConnectedSuccess?.Invoke();
         }
         catch (OperationCanceledException) { Message = Loc.T("Se canceló o venció el tiempo de espera."); }
-        catch (Exception ex) { Message = Loc.T(ex.Message); }
+        catch (Exception ex) { Message = ErrorLocalizer.Format(ex.Message); }
         finally { Busy = false; _cts?.Dispose(); _cts = null; }
     }
 
@@ -127,6 +129,7 @@ public sealed partial class SpotifyAccount : AccountViewModel
         AdvancedClientId = Settings.Get("spotify.webClientId") ?? "";
     }
 
+    public SpotifyApi Api => _api;
     public override string Title => "Spotify";
     public override string Subtitle => Loc.T("Audio directo Ogg Vorbis (requiere Premium; cuentas gratuitas usan YouTube) y letras sincronizadas.");
     public override string ConnectLabel => Loc.T("Conectar con Spotify");
@@ -264,21 +267,74 @@ public sealed partial class TidalAccount : AccountViewModel
     public override void Dispose() => _api.Dispose();
 }
 
+public sealed partial class YouTubeAccount : AccountViewModel
+{
+    private readonly YouTubeApi _api;
+
+    public IReadOnlyList<string> Browsers { get; } = ["Edge", "Chrome", "Brave", "Firefox", "Opera", "Vivaldi"];
+    [ObservableProperty] private string _selectedBrowser = "Edge";
+    [ObservableProperty] private bool _showAdvanced;
+    [ObservableProperty] private string _cookiesFilePath = "";
+
+    public YouTubeAccount(SettingsStore s) : base(s, "yt")
+    {
+        _api = new YouTubeApi(() => Settings.Get("ytdlp.path"));
+        _api.SessionChanged += SaveSession;
+        var savedBrowser = Settings.Get("yt.browser");
+        if (!string.IsNullOrWhiteSpace(savedBrowser) && Browsers.Contains(savedBrowser))
+            _selectedBrowser = savedBrowser;
+        CookiesFilePath = Settings.Get("yt.cookiesFile") ?? "";
+    }
+
+    public YouTubeApi Api => _api;
+    public override string Title => "YouTube / YT Music";
+    public override string Subtitle => Loc.T("Usa tu sesión abierta del navegador para cargar Música que te gusta y tus listas de reproducción.");
+    public override string ConnectLabel => Loc.T("Conectar con YouTube");
+    protected override string ConnectingMessage => Loc.T("Leyendo tus listas desde el navegador…");
+    public override IMusicService Service => _api;
+    public override IDirectStreamResolver DirectResolver => throw new NotSupportedException();
+
+    [RelayCommand] private void ToggleAdvanced() => ShowAdvanced = !ShowAdvanced;
+
+    protected override async Task<string> RestoreSessionAsync(string sessionJson, CancellationToken ct)
+    {
+        var user = await _api.RestoreAsync(sessionJson, ct);
+        TierLabel = Loc.T("Listas personales y Música que te gusta");
+        return user;
+    }
+
+    protected override async Task<string> ConnectInteractiveAsync(Action<string> openBrowser, CancellationToken ct)
+    {
+        var file = CookiesFilePath.Trim();
+        var user = await _api.SignInAsync(SelectedBrowser, string.IsNullOrEmpty(file) ? null : file, ct);
+        Settings.Set("yt.browser", SelectedBrowser);
+        Settings.Set("yt.cookiesFile", file);
+        TierLabel = Loc.T("Listas personales y Música que te gusta");
+        return user;
+    }
+
+    protected override Task SignOutInternalAsync() => _api.SignOutAsync();
+    public override void Dispose() { }
+}
+
 /// <summary>Las cuentas de streaming de la app (pantalla Menú ▸ Cuentas).</summary>
 public sealed class AccountsViewModel : IDisposable
 {
     public SpotifyAccount Spotify { get; }
     public TidalAccount Tidal { get; }
+    public YouTubeAccount YouTube { get; }
 
     public AccountsViewModel(SettingsStore s)
     {
         Spotify = new SpotifyAccount(s);
         Tidal = new TidalAccount(s);
+        YouTube = new YouTubeAccount(s);
         _ = Spotify.RestoreAsync();
         _ = Tidal.RestoreAsync();
+        _ = YouTube.RestoreAsync();
     }
 
-    public IReadOnlyList<AccountViewModel> Items => [Spotify, Tidal];
+    public IReadOnlyList<AccountViewModel> Items => [Spotify, Tidal, YouTube];
     public IEnumerable<IMusicService> Connected => Items.Where(a => a.Connected).Select(a => a.Service);
     public IReadOnlyList<IDirectStreamResolver> DirectResolvers => [Spotify.DirectResolver, Tidal.DirectResolver];
 
@@ -286,6 +342,7 @@ public sealed class AccountsViewModel : IDisposable
     {
         "spotify" => Spotify.Service,
         "tidal" => Tidal.Service,
+        "yt" => YouTube.Service,
         _ => null,
     };
 
@@ -293,5 +350,6 @@ public sealed class AccountsViewModel : IDisposable
     {
         Spotify.Dispose();
         Tidal.Dispose();
+        YouTube.Dispose();
     }
 }

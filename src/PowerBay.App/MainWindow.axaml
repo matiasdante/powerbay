@@ -138,47 +138,86 @@
               </Border>
               <TextBlock Classes="title" Text="{Binding Header}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
-            <!-- solo con la cuenta conectada: sin sesión, sus listas no tienen nada que mostrar -->
-            <Button Classes="pill text" VerticalAlignment="Center" Command="{Binding OpenAccountListsCommand}" CommandParameter="{Binding Accounts.Spotify}" AutomationProperties.Name="Biblioteca de Spotify">
-              <Button.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                  <Binding Path="ShowHome" />
-                  <Binding Path="Accounts.Spotify.Connected" />
-                </MultiBinding>
-              </Button.IsVisible>
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource SpotifyLogo}" Foreground="{StaticResource SpotifyGreen}" Width="18" Height="18" VerticalAlignment="Center" />
-                <TextBlock Text="Biblioteca de Spotify" VerticalAlignment="Center" />
+            <!-- Indicador discreto de filtro activo cuando se navega una sección filtrada -->
+            <Border CornerRadius="14" Padding="12,5" Background="{DynamicResource PowerBayRaised}" VerticalAlignment="Center" IsVisible="{Binding ShowLibrarySourceBadge}">
+              <TextBlock Text="{Binding ActiveSourceFilterLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PowerBayText2}" />
+            </Border>
+            <!-- Segmentos unificados en Biblioteca: Todas · Local · Spotify · TIDAL · YT -->
+            <Border CornerRadius="20" Background="{DynamicResource PowerBayPanel}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1" Padding="4" VerticalAlignment="Center" IsVisible="{Binding ShowHome}">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <ToggleButton Classes="segment" Content="Todas" IsChecked="{Binding IsHomeAll, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="All" />
+                <ToggleButton Classes="segment" Content="Local" IsChecked="{Binding IsHomeLocal, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Local" />
+                <ToggleButton Classes="segment" Content="Spotify" IsChecked="{Binding IsHomeSpotify, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Spotify" />
+                <ToggleButton Classes="segment" Content="TIDAL" IsChecked="{Binding IsHomeTidal, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Tidal" />
+                <ToggleButton Classes="segment" Content="YT" IsChecked="{Binding IsHomeYouTube, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="YouTube" />
               </StackPanel>
-            </Button>
-            <Button Classes="pill text" VerticalAlignment="Center" Command="{Binding OpenAccountListsCommand}" CommandParameter="{Binding Accounts.Tidal}" AutomationProperties.Name="Biblioteca de TIDAL">
-              <Button.IsVisible>
-                <MultiBinding Converter="{x:Static BoolConverters.And}">
-                  <Binding Path="ShowHome" />
-                  <Binding Path="Accounts.Tidal.Connected" />
-                </MultiBinding>
-              </Button.IsVisible>
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource TidalLogo}" Width="18" Height="18" VerticalAlignment="Center" />
-                <TextBlock Text="Biblioteca de TIDAL" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
+            </Border>
           </WrapPanel>
         </StackPanel>
 
-        <!-- Biblioteca (categorías) -->
-        <ListBox Name="HomeList" ItemsSource="{Binding Categories}" IsVisible="{Binding ShowHome}" Background="Transparent" Grid.Row="1">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:Category">
-              <StackPanel Orientation="Horizontal" Spacing="18" Margin="4,6">
-                <Border Width="52" Height="52" CornerRadius="26" Background="{Binding Brush}">
-                  <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="22" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <!-- Biblioteca unificada (Acceso rápido + Categorías filtrables) -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowHome}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="14" Margin="0,2,0,12">
+            <!-- Atajos contextuales (cuenta sin conectar o búsqueda rápida YouTube) -->
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="pill text" Content="{Binding HomeConnectLabel}" Command="{Binding OpenHomeConnectCommand}" IsVisible="{Binding ShowHomeConnectShortcut}" />
+              <Button Classes="pill text" Content="Buscar en YouTube" Command="{Binding SearchInYouTubeHomeCommand}" IsVisible="{Binding ShowHomeYouTubeShortcut}" />
+            </StackPanel>
+
+            <!-- Acceso rápido: último escuchado por categoría (playlist Spotify/TIDAL, canción YT, carpeta Local) -->
+            <StackPanel Spacing="8" IsVisible="{Binding HasQuickAccess}">
+              <TextBlock Text="Acceso rápido" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" Margin="4,0,0,0" />
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <ItemsControl Name="QuickAccessBar" ItemsSource="{Binding QuickAccessItems}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="10" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:QuickAccessItem">
+                      <Button Classes="qacard" Width="212" Click="OnQuickAccessClick">
+                        <Grid ColumnDefinitions="48,*" ColumnSpacing="10">
+                          <Border Width="48" Height="48" CornerRadius="10" ClipToBounds="True" Background="{DynamicResource PowerBayRaised}">
+                            <Panel>
+                              <TextBlock Text="{Binding FallbackGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="20" Foreground="{DynamicResource PowerBayText2}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Thumb, Converter={x:Static ObjectConverters.IsNull}}" />
+                              <Image Source="{Binding Thumb}" Stretch="UniformToFill" IsVisible="{Binding Thumb, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            </Panel>
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource PowerBayText2}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,2,0,0">
+                              <Border Width="7" Height="7" CornerRadius="4" Background="{Binding SourceBrush}" VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding SourceBadge}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </StackPanel>
+
+            <!-- Categorías unificadas -->
+            <StackPanel Spacing="6" IsVisible="{Binding HasFilteredCategories}">
+              <TextBlock Text="Categorías" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" Margin="4,4,0,0" IsVisible="{Binding HasQuickAccess}" />
+              <ListBox Name="HomeList" ItemsSource="{Binding FilteredCategories}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:Category">
+                    <StackPanel Orientation="Horizontal" Spacing="18" Margin="4,6">
+                      <Border Width="52" Height="52" CornerRadius="26" Background="{Binding Brush}">
+                        <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Glyphs}" FontSize="22" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Text="{Binding Name}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
 
         <!-- Menú (con scroll: con poco alto, la última entrada y «Agregar carpeta» quedaban fuera) -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowMenu}" VerticalScrollBarVisibility="Auto">
@@ -309,6 +348,44 @@
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
               </StackPanel>
             </Border>
+
+            <!-- YouTube / YT Music -->
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.YouTube}" x:DataType="local:YouTubeAccount">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="&#xE714;" FontFamily="{StaticResource Glyphs}" FontSize="22" Foreground="#FF5A52" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+
+                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
+                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de YouTube" />
+                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de YouTube" />
+                  </WrapPanel>
+                </StackPanel>
+
+                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
+                  <WrapPanel ItemSpacing="10" LineSpacing="10">
+                    <ComboBox ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser}" MinWidth="136" ToolTip.Tip="Navegador con sesión de YouTube abierta" AutomationProperties.Name="Navegador para YouTube" />
+                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con YouTube" />
+                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" IsVisible="{Binding CanConnect}" Height="38" FontSize="13" />
+                  </WrapPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                    <TextBlock Text="Ruta a cookies.txt (opcional)" FontWeight="Bold" FontSize="12" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Text="{Binding CookiesFilePath}" Classes="pillbox" PlaceholderText="C:\ruta\cookies.txt" />
+                      <Button Grid.Column="1" Name="PickYtCookiesButton" Classes="pill text" Content="Examinar…" Height="40" FontSize="13" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
 
@@ -352,15 +429,31 @@
           </Grid>
         </DockPanel>
 
-        <!-- Listas de la biblioteca y buscador por fuente -->
+        <!-- Listas de la biblioteca (navegación) y buscador unificado (separados visualmente) -->
         <DockPanel Grid.Row="1" IsVisible="{Binding ShowLibrary}">
-          <!-- WrapPanel: con poco ancho, los controles bajan de línea en vez de salirse -->
-          <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="10" Margin="0,0,0,8">
+          <!-- Barra de herramientas en modo Biblioteca (sin controles de buscador) -->
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="10" Margin="0,0,0,8" IsVisible="{Binding !InSearchMode}">
             <Button Classes="pill" Content="&#xE8B1;" Command="{Binding ShuffleAllCommand}" ToolTip.Tip="Reproducir todo al azar" AutomationProperties.Name="Reproducir todo al azar" IsVisible="{Binding !ShowGroups}" />
             <Button Classes="pill" Content="&#xE768;" Command="{Binding PlayAllCommand}" ToolTip.Tip="Reproducir todo" AutomationProperties.Name="Reproducir todo" IsVisible="{Binding !ShowGroups}" />
+            <Button Classes="pill" Content="{Binding CurrentPlaylistFavGlyph}" Foreground="{Binding CurrentPlaylistFavBrush}" Command="{Binding ToggleCurrentPlaylistFavoriteCommand}" ToolTip.Tip="{Binding CurrentPlaylistFavTip}" AutomationProperties.Name="{Binding CurrentPlaylistFavTip}" IsVisible="{Binding CurrentPlaylistCanFavorite}" />
+            <Button Classes="pill text" Name="AddFolderButton" Content="+  Carpeta" IsEnabled="{Binding !Scanning}" IsVisible="{Binding ShowAddFolderInToolbar}" ToolTip.Tip="Agregar una carpeta de música" AutomationProperties.Name="Agregar una carpeta de música" />
+          </WrapPanel>
+
+          <!-- Sub-pestañas de Favoritas: Listas · Álbumes · Artistas · Canciones -->
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowFavoriteTabs}">
+            <ToggleButton Classes="filterpill" Content="Listas" IsChecked="{Binding IsFavTabPlaylists, Mode=OneWay}" Command="{Binding SetFavoriteTabCommand}" CommandParameter="Playlists" />
+            <ToggleButton Classes="filterpill" Content="Álbumes" IsChecked="{Binding IsFavTabAlbums, Mode=OneWay}" Command="{Binding SetFavoriteTabCommand}" CommandParameter="Albums" />
+            <ToggleButton Classes="filterpill" Content="Artistas" IsChecked="{Binding IsFavTabArtists, Mode=OneWay}" Command="{Binding SetFavoriteTabCommand}" CommandParameter="Artists" />
+            <ToggleButton Classes="filterpill" Content="Canciones" IsChecked="{Binding IsFavTabTracks, Mode=OneWay}" Command="{Binding SetFavoriteTabCommand}" CommandParameter="Tracks" />
+          </WrapPanel>
+
+          <!-- Barra de herramientas exclusiva de la pestaña Buscar -->
+          <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="10" Margin="0,0,0,8" IsVisible="{Binding InSearchMode}">
+            <Button Classes="pill" Content="&#xE8B1;" Command="{Binding ShuffleAllCommand}" ToolTip.Tip="Reproducir todo al azar" AutomationProperties.Name="Reproducir todo al azar" IsVisible="{Binding !ShowGroups}" />
+            <Button Classes="pill" Content="&#xE768;" Command="{Binding PlayAllCommand}" ToolTip.Tip="Reproducir todo" AutomationProperties.Name="Reproducir todo" IsVisible="{Binding !ShowGroups}" />
+            <Button Classes="pill" Content="{Binding CurrentPlaylistFavGlyph}" Foreground="{Binding CurrentPlaylistFavBrush}" Command="{Binding ToggleCurrentPlaylistFavoriteCommand}" ToolTip.Tip="{Binding CurrentPlaylistFavTip}" AutomationProperties.Name="{Binding CurrentPlaylistFavTip}" IsVisible="{Binding CurrentPlaylistCanFavorite}" />
             <ComboBox ItemsSource="{Binding SearchSources}" SelectedItem="{Binding SelectedSource}" MinWidth="132" ToolTip.Tip="Fuente de búsqueda" AutomationProperties.Name="Fuente de búsqueda" />
-            <TextBox Name="SearchBox" Classes="pillbox" Width="240" Text="{Binding SearchText}" PlaceholderText="Buscar…" />
-            <Button Classes="pill text" Name="AddFolderButton" Content="+  Carpeta" IsEnabled="{Binding !Scanning}" IsVisible="{Binding IsLocalSource}" ToolTip.Tip="Agregar una carpeta de música" AutomationProperties.Name="Agregar una carpeta de música" />
+            <TextBox Name="SearchBox" Classes="pillbox" Width="260" Text="{Binding SearchText}" PlaceholderText="Buscar…" />
           </WrapPanel>
           <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowSearchFilters}">
             <ToggleButton Classes="filterpill" Content="Canciones" IsChecked="{Binding IsFilterTracks, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Tracks" />
@@ -374,6 +467,13 @@
           </StackPanel>
           <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" Margin="4,0,0,6" IsVisible="{Binding Status.Length}" />
 
+          <!-- Paginación de listas/canciones (máximo 50 ítems por página) -->
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="12" Margin="0,8,0,2" IsVisible="{Binding ShowPagination}">
+            <Button Classes="pill text" Content="&#xE76B; Anterior" FontSize="13" Height="36" Padding="14,0" Command="{Binding PrevPageCommand}" IsEnabled="{Binding HasPrevPage}" AutomationProperties.Name="Página anterior" />
+            <TextBlock Text="{Binding PageInfoText}" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" FontFeatures="+tnum" Foreground="{DynamicResource PowerBayText2}" />
+            <Button Classes="pill text" Content="Siguiente &#xE76C;" FontSize="13" Height="36" Padding="14,0" Command="{Binding NextPageCommand}" IsEnabled="{Binding HasNextPage}" AutomationProperties.Name="Página siguiente" />
+          </StackPanel>
+
           <Grid ColumnDefinitions="*,26">
             <TextBlock Grid.Column="0" IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayMuted}"
                        Text="{Binding EmptyText}" />
@@ -381,7 +481,7 @@
             <ListBox Grid.Column="0" Name="TrackList" SelectionMode="Multiple" ItemsSource="{Binding Tracks}" IsVisible="{Binding !ShowGroups}" Background="Transparent">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:TrackItem">
-                  <Grid ColumnDefinitions="80,*" Margin="0,4">
+                  <Grid ColumnDefinitions="80,*,Auto" Margin="0,4" ColumnSpacing="8">
                     <Border Width="68" Height="68" CornerRadius="14" ClipToBounds="True" Background="{DynamicResource PowerBayRaised}" HorizontalAlignment="Left">
                       <Image Source="{Binding Thumb}" Stretch="UniformToFill" />
                     </Border>
@@ -389,10 +489,12 @@
                       <TextBlock Classes="row1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                       <TextBlock Classes="row2" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
                       <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="12" Foreground="{DynamicResource PowerBayText3}" VerticalAlignment="Center" />
-                        <TextBlock Classes="row3" Text="{Binding Meta}" />
+                        <Border Width="7" Height="7" CornerRadius="4" Background="{Binding SourceBrush}" VerticalAlignment="Center" IsVisible="{Binding IsRemote}" />
+                        <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="12" Foreground="{DynamicResource PowerBayText3}" VerticalAlignment="Center" IsVisible="{Binding !IsRemote}" />
+                        <TextBlock Classes="row3" Text="{Binding Meta}" FontFeatures="+tnum" />
                       </StackPanel>
                     </StackPanel>
+                    <Button Grid.Column="2" Classes="favbtn" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}" Click="OnTrackFavoriteClick" ToolTip.Tip="{Binding FavoriteTip}" AutomationProperties.Name="{Binding FavoriteTip}" VerticalAlignment="Center" />
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -400,13 +502,22 @@
 
             <ListBox Grid.Column="0" Name="GroupList" ItemsSource="{Binding Groups}" IsVisible="{Binding ShowGroups}" Background="Transparent">
               <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="lib:GroupRow">
-                  <Grid ColumnDefinitions="*,Auto" Margin="6,8">
-                    <StackPanel Grid.Column="0" Spacing="2">
-                      <TextBlock Classes="row1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <DataTemplate x:DataType="local:GroupListItem">
+                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="6,8" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Classes="row1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <Border CornerRadius="8" Padding="6,2" Background="{DynamicResource PowerBayRaised2}" VerticalAlignment="Center" IsVisible="{Binding ShowSourceBadge}">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Border Width="6" Height="6" CornerRadius="3" Background="{Binding SourceBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SourceBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" />
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
                       <TextBlock Classes="row2" Text="{Binding Extra}" IsVisible="{Binding Extra, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="row3" Text="{Binding Count}" VerticalAlignment="Center" Margin="12,0,6,0" />
+                    <TextBlock Grid.Column="1" Classes="row3" Text="{Binding Count}" FontFeatures="+tnum" IsVisible="{Binding ShowCount}" VerticalAlignment="Center" Margin="6,0,2,0" />
+                    <Button Grid.Column="2" Classes="favbtn" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}" IsVisible="{Binding CanFavorite}" Click="OnGroupFavoriteClick" ToolTip.Tip="{Binding FavoriteTip}" AutomationProperties.Name="{Binding FavoriteTip}" />
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -417,6 +528,20 @@
           </Grid>
         </DockPanel>
       </Grid>
+
+      <!-- toast animado (5 s) para alertas, errores y avisos localizados -->
+      <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Classes="toast" Classes.open="{Binding ToastVisible}"
+              IsVisible="{Binding ToastPresent}" ZIndex="50"
+              VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="20,0,20,98" MaxWidth="540"
+              Background="{DynamicResource PowerBayBar}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
+              CornerRadius="18" Padding="14,10" BoxShadow="0 10 30 0 #80000000"
+              AutomationProperties.LiveSetting="Polite">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" Text="{Binding ToastGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="17" Foreground="{Binding ToastAccentBrush}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding ToastMessage}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Classes="icon" Width="30" Height="30" CornerRadius="15" FontSize="12" Content="&#xE711;" Command="{Binding DismissToastCommand}" ToolTip.Tip="Cerrar aviso" AutomationProperties.Name="Cerrar aviso" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
 
       <!-- barra flotante: Biblioteca · Ecualizador · Buscar · Menú -->
       <Border Grid.Row="1" Background="{DynamicResource PowerBayBar}" CornerRadius="34" Height="68" MaxWidth="560" Margin="22,10,14,18" BoxShadow="0 8 30 0 #66000000">
