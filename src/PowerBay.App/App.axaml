@@ -160,6 +160,94 @@
     <Style Selector="ToggleButton.pillchk:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayRaised2}" /></Style>
     <Style Selector="ToggleButton.pillchk:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayBorder}" /></Style>
 
+    <!-- Filtros compactos del buscador (Canciones · Álbumes · Artistas · Listas) -->
+    <Style Selector="ToggleButton.filterpill">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="CornerRadius" Value="17" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayBorder}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.filterpill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="17" /></Style>
+    <Style Selector="ToggleButton.filterpill:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="ToggleButton.filterpill:checked"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="ToggleButton.filterpill:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayRaised2}" /></Style>
+
+    <!-- Segmentos del filtro de Biblioteca (Todas · Local · Spotify · TIDAL · YT) -->
+    <Style Selector="ToggleButton.segment">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.segment /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="ToggleButton.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="ToggleButton.segment:checked"><Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
+
+    <!-- Tarjetas de Acceso rápido (Inicio): superficie única sin doble borde -->
+    <Style Selector="Button.qacard">
+      <Setter Property="Background" Value="{DynamicResource PowerBayPanel}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="10" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    </Style>
+    <Style Selector="Button.qacard /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="14" /></Style>
+    <Style Selector="Button.qacard:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="Button.qacard:pressed"><Setter Property="RenderTransform" Value="scale(0.97)" /></Style>
+
+    <!-- Botón corazón (40x40 hit target) para canciones, álbumes, artistas y listas -->
+    <Style Selector="Button.favbtn">
+      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Width" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.favbtn /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="20" /></Style>
+    <Style Selector="Button.favbtn:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
+
+    <!-- Focus visible de alto contraste para navegación por teclado (Vercel / WCAG) -->
+    <Style Selector="Button:focus-visible, ToggleButton:focus-visible, ComboBox:focus-visible, TextBox:focus-visible, ListBoxItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <!-- Toast animado (5 s): entra desde abajo con opacidad y desaparece suavemente -->
+    <Style Selector="Border.toast">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="RenderTransform" Value="translateY(14px)" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut" />
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.toast.open">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="RenderTransform" Value="translateY(0px)" />
+    </Style>
+
     <Style Selector="ComboBox">
       <Setter Property="CornerRadius" Value="23" />
       <Setter Property="MinHeight" Value="46" />

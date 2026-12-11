@@ -29,6 +29,7 @@ public sealed class PlaybackController(IAudioEngine engine, Action<long>? record
     public bool IsPlaying { get; private set; }
 
     public event Action<TrackRow?>? TrackChanged;
+    public event Action<TrackRow>? TrackReady;
     public event Action? StateChanged;
     public event Action<TrackRow, string>? TrackFailed;
 
@@ -119,7 +120,7 @@ public sealed class PlaybackController(IAudioEngine engine, Action<long>? record
         {
             if (now.Serial != _nextSerial) return;   // serial viejo: lo ignoramos
             _curSerial = _nextSerial;
-            if (Queue.AdvanceAuto()) { _counted = false; TrackChanged?.Invoke(Queue.Current); PreloadNext(); }
+            if (Queue.AdvanceAuto()) { _counted = false; TrackChanged?.Invoke(Queue.Current); if (Queue.Current is { } cur) TrackReady?.Invoke(cur); PreloadNext(); }
         }
         if (!_counted && Queue.Current is { } t && now.Position >= TimeSpan.FromMilliseconds(Math.Min(30_000, Math.Max(1000, t.PlayDurationMs / 2))))
         {
@@ -162,6 +163,7 @@ public sealed class PlaybackController(IAudioEngine engine, Action<long>? record
                 _curSerial = engine.Open(PathFor(t), Start(t), t.CueEndMs is { } e ? TimeSpan.FromMilliseconds(e) : null, Rg(t));
                 _counted = false; _endHandled = false;
                 TrackChanged?.Invoke(t);
+                TrackReady?.Invoke(t);
                 PreloadNext();
                 return true;
             }
@@ -190,6 +192,7 @@ public sealed class PlaybackController(IAudioEngine engine, Action<long>? record
                 _counted = false; _endHandled = false;
                 if (seek is { } s) engine.Seek(s);
                 if (IsPlaying) engine.Play(); else engine.Pause();
+                TrackReady?.Invoke(t);
                 PreloadNext();
                 return;
             }

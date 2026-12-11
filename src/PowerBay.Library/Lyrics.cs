@@ -49,8 +49,8 @@ public static partial class Lyrics
         return ans;
     }
 
-    /// <summary>Letra de una pista: archivo .lrc al lado, o letra incrustada (sincronizada o no). Plain = sin tiempos.</summary>
-    public static (IReadOnlyList<LyricLine> Synced, string? Plain) Load(string audioPath)
+    /// <summary>Letra cruda de una pista local: .lrc al lado o letra incrustada. Devuelve LRC sincronizado o texto plano.</summary>
+    public static (string? SyncedLrc, string? Plain) LoadRaw(string audioPath)
     {
         try
         {
@@ -58,15 +58,20 @@ public static partial class Lyrics
             if (File.Exists(lrc))
             {
                 var txt = File.ReadAllText(lrc);
-                var s = ParseLrc(txt);
-                return s.Count > 0 ? (s, null) : ([], txt);
+                return ParseLrc(txt).Count > 0 ? (txt, null) : (null, txt);
             }
             using var f = TagLib.File.Create(audioPath);
             var emb = f.Tag.Lyrics;
-            if (string.IsNullOrWhiteSpace(emb)) return ([], null);
-            var synced = ParseLrc(emb);
-            return synced.Count > 0 ? (synced, null) : ([], emb);
+            if (string.IsNullOrWhiteSpace(emb)) return (null, null);
+            return ParseLrc(emb).Count > 0 ? (emb, null) : (null, emb);
         }
-        catch { return ([], null); }
+        catch { return (null, null); }
+    }
+
+    /// <summary>Letra de una pista: archivo .lrc al lado, o letra incrustada (sincronizada o no). Plain = sin tiempos.</summary>
+    public static (IReadOnlyList<LyricLine> Synced, string? Plain) Load(string audioPath)
+    {
+        var (lrc, plain) = LoadRaw(audioPath);
+        return lrc is not null ? (ParseLrc(lrc), null) : ([], plain);
     }
 }

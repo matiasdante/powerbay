@@ -14,9 +14,10 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         TrackList.DoubleTapped += (_, _) => { if (TrackList.SelectedItem is TrackItem t) Vm.PlayTrack(t); };
-        GroupList.DoubleTapped += (_, _) => { if (GroupList.SelectedItem is GroupRow g) Vm.OpenGroup(g); };
+        GroupList.DoubleTapped += (_, _) => { if (GroupList.SelectedItem is GroupListItem g) Vm.OpenGroup(g); };
         QueueList.DoubleTapped += (_, _) => { if (QueueList.SelectedIndex >= 0) Vm.PlayQueueAt(QueueList.SelectedIndex); };
         AddFolderButton.Click += OnAddFolder;
+        PickYtCookiesButton.Click += OnPickYtCookies;
         BuildMenus();
         BuildSleepMenu();
         BookmarkList.DoubleTapped += (_, _) => { if (BookmarkList.SelectedItem is BookmarkItem b) Vm.SeekToBookmark(b); };
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
             vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.ShowVisualizer)) SyncViz();
+                if (e.PropertyName == nameof(MainViewModel.CurrentPage) && vm.Tracks.Count > 0) TrackList.ScrollIntoView(vm.Tracks[0]);
                 if (e.PropertyName is nameof(MainViewModel.ShowHome) or nameof(MainViewModel.ShowMenu) or nameof(MainViewModel.ShowSound)
                     or nameof(MainViewModel.ShowAppearance) or nameof(MainViewModel.ShowVisualizer) or nameof(MainViewModel.SelectedNav)) PageEnter();
             };
@@ -46,6 +48,7 @@ public partial class MainWindow : Window
         AlphaBar.AddHandler(PointerPressedEvent, OnAlpha, RoutingStrategies.Bubble, handledEventsToo: true);
         AlphaBar.AddHandler(PointerMovedEvent, (s, e) => { if (e.GetCurrentPoint(AlphaBar).Properties.IsLeftButtonPressed) OnAlpha(s, e); }, RoutingStrategies.Bubble, handledEventsToo: true);
         DataContextChanged += (_, _) => { if (DataContext is MainViewModel m) m.FocusSearchRequested += () => { SearchBox.Focus(); SearchBox.SelectAll(); }; };
+        SearchBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Vm.RunSearchCommand.Execute(null); e.Handled = true; } };
         SizeChanged += (_, _) => { UpdateQueueLayout(); UpdatePlayerDensity(); };
         Opened += (_, _) => FitToScreen();
     }
@@ -124,10 +127,16 @@ public partial class MainWindow : Window
         enq.Click += (_, _) => Vm.EnqueueTracks(Sel());
         fromList.Click += (_, _) => { if (TrackList.SelectedItem is TrackItem t) Vm.RemoveFromPlaylist(t); };
         tags.Click += async (_, _) => { if (TrackList.SelectedItem is TrackItem t) { if (await new TagEditorWindow(t.Row).ShowDialog<bool>(this)) Vm.Refresh(); } };
-        tracks.Items.Add(next); tracks.Items.Add(enq); tracks.Items.Add(toList); tracks.Items.Add(fromList); tracks.Items.Add(new Separator()); tracks.Items.Add(tags);
+        var sep = new Separator();
+        tracks.Items.Add(next); tracks.Items.Add(enq); tracks.Items.Add(toList); tracks.Items.Add(fromList); tracks.Items.Add(sep); tracks.Items.Add(tags);
         tracks.Opening += (_, _) =>
         {
+            var selected = Sel().ToList();
+            var hasLocal = selected.Any(x => x.Row.Id > 0);
             fromList.IsVisible = Vm.InPlaylist;
+            toList.IsVisible = hasLocal;
+            tags.IsVisible = hasLocal;
+            sep.IsVisible = hasLocal;
             toList.Items.Clear();
             foreach (var p in Vm.PlaylistList())
             {
@@ -153,10 +162,30 @@ public partial class MainWindow : Window
 
         var g = new ContextMenu();
         var del = new MenuItem { Header = Loc.T("Eliminar lista") };
-        del.Click += (_, _) => { if (GroupList.SelectedItem is GroupRow r) Vm.DeletePlaylist(r); };
+        del.Click += (_, _) => { if (GroupList.SelectedItem is GroupListItem r) Vm.DeletePlaylist(r); };
         g.Items.Add(del);
-        g.Opening += (_, e) => { if (!Vm.ShowPlaylistTools) e.Cancel = true; };
+        g.Opening += (_, e) => { if (!Vm.ShowPlaylistTools || GroupList.SelectedItem is not GroupListItem { SourceId: "local" }) e.Cancel = true; };
         GroupList.ContextMenu = g;
+    }
+
+    private void OnQuickAccessClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: QuickAccessItem qa })
+            Vm.OpenQuickAccessCommand.Execute(qa);
+    }
+
+    private void OnGroupFavoriteClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GroupListItem g })
+            Vm.ToggleGroupFavoriteCommand.Execute(g);
+        e.Handled = true;
+    }
+
+    private void OnTrackFavoriteClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TrackItem t })
+            Vm.ToggleTrackFavoriteCommand.Execute(t);
+        e.Handled = true;
     }
 
     // Temporizador de sueño: menú propio (el chip abre la lista de plazos).
@@ -219,5 +248,20 @@ public partial class MainWindow : Window
     {
         var r = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = Loc.T("Elegí una carpeta con música"), AllowMultiple = false });
         if (r.Count > 0 && r[0].TryGetLocalPath() is { } p) await Vm.ScanAsync(p);
+    }
+
+    private async void OnPickYtCookies(object? sender, RoutedEventArgs e)
+    {
+        var r = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Loc.T("Elegir cookies.txt de YouTube"),
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("cookies.txt") { Patterns = ["*.txt"] }],
+        });
+        if (r.Count > 0 && r[0].TryGetLocalPath() is { } p)
+        {
+            Vm.Accounts.YouTube.CookiesFilePath = p;
+            Vm.Accounts.YouTube.ConnectCommand.Execute(null);
+        }
     }
 }
