@@ -1,4 +1,5 @@
 mod cache;
+mod connect;
 mod server;
 mod spotify;
 

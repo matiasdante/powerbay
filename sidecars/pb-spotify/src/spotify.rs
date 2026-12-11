@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use bytes::Bytes;
+use crate::connect::ConnectBridge;
 use librespot_audio::{AudioDecrypt, AudioFile};
 use librespot_core::{
     authentication::Credentials, FileId, Session, SessionConfig, SpotifyId, SpotifyUri,
@@ -109,6 +110,16 @@ pub struct PlaylistDto {
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrackPageDto {
+    pub tracks: Vec<TrackDto>,
+    pub total: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SearchDto {
     pub tracks: Vec<TrackDto>,
     pub albums: Vec<AlbumDto>,
@@ -146,6 +157,7 @@ pub struct SpotifyBackend {
     pub saved: Mutex<Option<SpotifySession>>,
     pub live: Mutex<Option<Session>>,
     pub auth_state: Mutex<AuthStatusDto>,
+    pub connect: ConnectBridge,
 }
 
 impl SpotifyBackend {
@@ -163,6 +175,7 @@ impl SpotifyBackend {
             session_cfg: SessionConfig::default(),
             saved: Mutex::new(None),
             live: Mutex::new(None),
+            connect: ConnectBridge::new(),
             auth_state: Mutex::new(AuthStatusDto {
                 status: "idle".into(),
                 user: None,
@@ -524,6 +537,9 @@ impl SpotifyBackend {
         }
 
         *self.live.lock().await = Some(session);
+        if let Err(e) = self.connect.start(self.session_cfg.clone(), sess.access_token.clone()).await {
+            eprintln!("[pb-spotify] Connect warning: {e}");
+        }
         Ok(())
     }
 
@@ -659,6 +675,19 @@ impl SpotifyBackend {
             return Err("Pathfinder sin resultados.".into());
         }
         Ok(parsed)
+    }
+
+    async fn resolve_track_page(&self, session: &Session, uris: Vec<SpotifyUri>, offset: usize, limit: usize) -> TrackPageDto {
+        let track_uris: Vec<SpotifyUri> = uris
+            .into_iter()
+            .filter(|u| matches!(u, SpotifyUri::Track { .. }))
+            .collect();
+        let total = track_uris.len();
+        let lim = limit.clamp(1, 50);
+        let slice: Vec<SpotifyUri> = track_uris.into_iter().skip(offset).take(lim).collect();
+        let has_more = offset + slice.len() < total && !slice.is_empty();
+        let tracks = self.resolve_tracks_from_uris(session, slice, lim).await;
+        TrackPageDto { tracks, total, offset, limit: lim, has_more }
     }
 
     async fn resolve_tracks_from_uris(&self, session: &Session, uris: Vec<SpotifyUri>, limit: usize) -> Vec<TrackDto> {
@@ -855,101 +884,117 @@ impl SpotifyBackend {
         Ok(list)
     }
 
-    pub async fn liked_tracks(&self) -> Result<Vec<TrackDto>, String> {
+    pub async fn liked_albums(&self) -> Result<Vec<AlbumDto>, String> {
+        let Ok(sess) = self.with_web_session().await else {
+            return Ok(Vec::new());
+        };
+        if !sess.web_access_token.as_ref().is_some_and(|t| !t.is_empty()) {
+            return Ok(Vec::new());
+        }
+        let Ok(val) = self.web_get(&sess, "/me/albums", &[("limit", "50")]).await else {
+            return Ok(Vec::new());
+        };
+        let mut list = Vec::new();
+        if let Some(items) = val.get("items").and_then(Value::as_array) {
+            for e in items {
+                let obj = e.get("album").filter(|x| x.is_object()).unwrap_or(e);
+                if let Some(dto) = parse_album(obj) {
+                    list.push(dto);
+                }
+            }
+        }
+        Ok(list)
+    }
+
+    pub async fn liked_artists(&self) -> Result<Vec<ArtistDto>, String> {
+        let Ok(sess) = self.with_web_session().await else {
+            return Ok(Vec::new());
+        };
+        if !sess.web_access_token.as_ref().is_some_and(|t| !t.is_empty()) {
+            return Ok(Vec::new());
+        }
+        let Ok(val) = self
+            .web_get(&sess, "/me/following", &[("type", "artist"), ("limit", "50")])
+            .await
+        else {
+            return Ok(Vec::new());
+        };
+        let mut list = Vec::new();
+        if let Some(items) = val
+            .get("artists")
+            .and_then(|a| a.get("items"))
+            .and_then(Value::as_array)
+        {
+            for e in items {
+                if let Some(dto) = parse_artist(e) {
+                    list.push(dto);
+                }
+            }
+        }
+        Ok(list)
+    }
+
+    pub async fn liked_tracks(&self, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
+        let lim = limit.clamp(1, 50);
         if let Ok(session) = self.live_session().await {
             let ctx_uri = format!("spotify:user:{}:collection", session.username());
             if let Ok(ctx) = session.spclient().get_context(&ctx_uri).await {
-                let tracks = self.resolve_tracks_from_uris(&session, uris_from_context(&ctx), 150).await;
-                if !tracks.is_empty() {
-                    return Ok(tracks);
+                let page = self.resolve_track_page(&session, uris_from_context(&ctx), offset, lim).await;
+                if !page.tracks.is_empty() || offset > 0 || page.total == 0 {
+                    return Ok(page);
                 }
             }
         }
         let sess = self.with_web_session().await?;
-        let mut tracks = Vec::new();
-        let mut next: Option<String> = Some("/me/tracks?limit=50".into());
-        while let Some(url) = next {
-            let val = self.web_get(&sess, &url, &[]).await?;
-            if let Some(items) = val.get("items").and_then(Value::as_array) {
-                for e in items {
-                    if let Some(t) = e.get("track").and_then(parse_track) {
-                        tracks.push(t);
-                    }
-                }
-            }
-            next = str_field(&val, "next");
-            if tracks.len() >= 500 {
-                break;
-            }
-        }
-        Ok(tracks)
+        let lim_s = lim.to_string();
+        let off_s = offset.to_string();
+        let val = self.web_get(&sess, "/me/tracks", &[("limit", &lim_s), ("offset", &off_s)]).await?;
+        Ok(parse_spotify_track_page(&val, offset, lim, true))
     }
 
-    pub async fn playlist_tracks(&self, id: &str) -> Result<Vec<TrackDto>, String> {
+    pub async fn playlist_tracks(&self, id: &str, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
         if id == "liked" {
-            return self.liked_tracks().await;
+            return self.liked_tracks(offset, limit).await;
         }
+        let lim = limit.clamp(1, 50);
         if let (Ok(session), Ok(sid)) = (self.live_session().await, SpotifyId::from_base62(id)) {
             let uri = SpotifyUri::Playlist { id: sid, user: None };
             if let Ok(pl) = librespot_metadata::Playlist::get(&session, &uri).await {
                 let uris: Vec<SpotifyUri> = pl.tracks().cloned().collect();
-                let tracks = self.resolve_tracks_from_uris(&session, uris, 150).await;
-                if !tracks.is_empty() {
-                    return Ok(tracks);
+                let page = self.resolve_track_page(&session, uris, offset, lim).await;
+                if !page.tracks.is_empty() || offset > 0 || page.total == 0 {
+                    return Ok(page);
                 }
             }
         }
         let sess = self.with_web_session().await?;
-        let mut tracks = Vec::new();
-        let mut next: Option<String> = Some(format!("/playlists/{id}/tracks?limit=100"));
-        while let Some(url) = next {
-            let val = self.web_get(&sess, &url, &[]).await?;
-            if let Some(items) = val.get("items").and_then(Value::as_array) {
-                for e in items {
-                    let obj = e.get("track").filter(|x| x.is_object()).or_else(|| e.get("item"));
-                    if let Some(t) = obj.and_then(parse_track) {
-                        tracks.push(t);
-                    }
-                }
-            }
-            next = str_field(&val, "next");
-            if tracks.len() >= 500 {
-                break;
-            }
-        }
-        Ok(tracks)
+        let lim_s = lim.to_string();
+        let off_s = offset.to_string();
+        let val = self
+            .web_get(&sess, &format!("/playlists/{id}/tracks"), &[("limit", &lim_s), ("offset", &off_s)])
+            .await?;
+        Ok(parse_spotify_track_page(&val, offset, lim, true))
     }
 
-    pub async fn album_tracks(&self, id: &str) -> Result<Vec<TrackDto>, String> {
+    pub async fn album_tracks(&self, id: &str, offset: usize, limit: usize) -> Result<TrackPageDto, String> {
+        let lim = limit.clamp(1, 50);
         if let (Ok(session), Ok(sid)) = (self.live_session().await, SpotifyId::from_base62(id)) {
             let uri = SpotifyUri::Album { id: sid };
             if let Ok(alb) = librespot_metadata::Album::get(&session, &uri).await {
                 let uris: Vec<SpotifyUri> = alb.tracks().cloned().collect();
-                let tracks = self.resolve_tracks_from_uris(&session, uris, 150).await;
-                if !tracks.is_empty() {
-                    return Ok(tracks);
+                let page = self.resolve_track_page(&session, uris, offset, lim).await;
+                if !page.tracks.is_empty() || offset > 0 || page.total == 0 {
+                    return Ok(page);
                 }
             }
         }
         let sess = self.with_web_session().await?;
-        let album = self.web_get(&sess, &format!("/albums/{id}"), &[]).await?;
-        let album_name = str_field(&album, "name");
-        let cover_url = pick_image(album.get("images"));
-        let mut tracks = Vec::new();
-        if let Some(items) = album.get("tracks").and_then(|t| t.get("items")).and_then(Value::as_array) {
-            for item in items {
-                if let Some(mut t) = parse_track(item) {
-                    if t.album.is_none() {
-                        t.album = album_name.clone();
-                    }
-                    if t.cover_url.is_none() {
-                        t.cover_url = cover_url.clone();
-                    }
-                    tracks.push(t);
-                }
-            }
-        }
-        Ok(tracks)
+        let lim_s = lim.to_string();
+        let off_s = offset.to_string();
+        let val = self
+            .web_get(&sess, &format!("/albums/{id}/tracks"), &[("limit", &lim_s), ("offset", &off_s)])
+            .await?;
+        Ok(parse_spotify_track_page(&val, offset, lim, false))
     }
 
     pub async fn artist_tracks(&self, id: &str) -> Result<Vec<TrackDto>, String> {
@@ -1212,7 +1257,7 @@ fn uris_from_context(ctx: &librespot_protocol::context::Context) -> Vec<SpotifyU
     out
 }
 
-fn track_from_metadata(t: &Track) -> Option<TrackDto> {
+pub fn track_from_metadata(t: &Track) -> Option<TrackDto> {
     let id = t.id.to_id().ok()?;
     let artist = t
         .artists
@@ -1512,6 +1557,29 @@ fn extract_error(v: &Value, status: u16) -> String {
         .unwrap_or_else(|| format!("Spotify HTTP {status}"))
 }
 
+pub fn parse_spotify_track_page(val: &Value, offset: usize, limit: usize, wrapped_key: bool) -> TrackPageDto {
+    let mut tracks = Vec::new();
+    if let Some(items) = val.get("items").and_then(Value::as_array) {
+        for e in items {
+            let obj = if wrapped_key {
+                e.get("track").filter(|x| x.is_object()).or_else(|| e.get("item"))
+            } else {
+                Some(e)
+            };
+            if let Some(t) = obj.and_then(parse_track) {
+                tracks.push(t);
+            }
+        }
+    }
+    let total = val
+        .get("total")
+        .and_then(Value::as_u64)
+        .map(|n| n as usize)
+        .unwrap_or_else(|| offset + tracks.len());
+    let has_more = (offset + tracks.len()) < total && !tracks.is_empty();
+    TrackPageDto { tracks, total, offset, limit, has_more }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1616,5 +1684,22 @@ mod tests {
         assert_eq!(s.albums[0].year, Some(2025));
         assert_eq!(s.artists[0].id, "art123");
         assert_eq!(s.playlists[0].owner.as_deref(), Some("Owner"));
+    }
+
+    #[test]
+    fn parses_spotify_track_page_with_total() {
+        let json = serde_json::json!({
+            "total": 120,
+            "items": [
+                { "track": { "id": "t1", "name": "Song 1", "type": "track", "duration_ms": 180000, "artists": [{"name": "A"}] } },
+                { "track": { "id": "t2", "name": "Song 2", "type": "track", "duration_ms": 190000, "artists": [{"name": "B"}] } }
+            ]
+        });
+        let p = parse_spotify_track_page(&json, 50, 50, true);
+        assert_eq!(p.tracks.len(), 2);
+        assert_eq!(p.total, 120);
+        assert_eq!(p.offset, 50);
+        assert_eq!(p.limit, 50);
+        assert!(p.has_more);
     }
 }

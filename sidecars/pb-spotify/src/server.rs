@@ -210,11 +210,26 @@ async fn dispatch(
         }
         ("POST", "/auth/logout") => {
             *state.backend.saved.lock().await = None;
+            state.backend.connect.shutdown().await;
             if let Some(s) = state.backend.live.lock().await.take() {
                 s.shutdown();
             }
             state.resolved.lock().await.clear();
             HttpResp::json(200, "OK", json!({ "ok": true }))
+        }
+        ("POST", "/connect/sync") => {
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let action = v.get("action").and_then(Value::as_str).unwrap_or("");
+            let track_id = v.get("trackId").and_then(Value::as_str);
+            let position_ms = v.get("positionMs").and_then(Value::as_u64).unwrap_or(0) as u32;
+            match state.backend.connect.sync(action, track_id, position_ms).await {
+                Ok(()) => HttpResp::json(200, "OK", json!({ "ok": true })),
+                Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
+            }
+        }
+        ("GET", "/connect/events") => {
+            let events = state.backend.connect.drain_events().await;
+            HttpResp::json(200, "OK", json!({ "events": events }))
         }
         ("GET", "/search") => {
             let q = query.get("q").map(String::as_str).unwrap_or("").trim();
@@ -232,21 +247,34 @@ async fn dispatch(
             Ok(list) => HttpResp::json(200, "OK", json!({ "playlists": list })),
             Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
         },
-        ("GET", "/library/tracks") => match state.backend.liked_tracks().await {
-            Ok(list) => HttpResp::json(200, "OK", json!({ "tracks": list })),
+        ("GET", "/library/albums") => match state.backend.liked_albums().await {
+            Ok(list) => HttpResp::json(200, "OK", json!({ "albums": list })),
             Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
         },
+        ("GET", "/library/artists") => match state.backend.liked_artists().await {
+            Ok(list) => HttpResp::json(200, "OK", json!({ "artists": list })),
+            Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
+        },
+        ("GET", "/library/tracks") => {
+            let (offset, limit) = parse_page_params(&query);
+            match state.backend.liked_tracks(offset, limit).await {
+                Ok(page) => HttpResp::json(200, "OK", serde_json::to_value(page).unwrap()),
+                Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
+            }
+        }
         ("GET", p) if p.starts_with("/playlists/") && p.ends_with("/tracks") => {
             let id = p.trim_start_matches("/playlists/").trim_end_matches("/tracks");
-            match state.backend.playlist_tracks(id).await {
-                Ok(list) => HttpResp::json(200, "OK", json!({ "tracks": list })),
+            let (offset, limit) = parse_page_params(&query);
+            match state.backend.playlist_tracks(id, offset, limit).await {
+                Ok(page) => HttpResp::json(200, "OK", serde_json::to_value(page).unwrap()),
                 Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
             }
         }
         ("GET", p) if p.starts_with("/albums/") && p.ends_with("/tracks") => {
             let id = p.trim_start_matches("/albums/").trim_end_matches("/tracks");
-            match state.backend.album_tracks(id).await {
-                Ok(list) => HttpResp::json(200, "OK", json!({ "tracks": list })),
+            let (offset, limit) = parse_page_params(&query);
+            match state.backend.album_tracks(id, offset, limit).await {
+                Ok(page) => HttpResp::json(200, "OK", serde_json::to_value(page).unwrap()),
                 Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
             }
         }
@@ -370,6 +398,12 @@ async fn serve_stream(state: &Arc<AppState>, id: &str, range_hdr: Option<&str>) 
         ],
         body: audio.data,
     }
+}
+
+pub fn parse_page_params(query: &HashMap<String, String>) -> (usize, usize) {
+    let offset = query.get("offset").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+    let limit = query.get("limit").and_then(|v| v.parse::<usize>().ok()).unwrap_or(50).clamp(1, 50);
+    (offset, limit)
 }
 
 pub fn parse_query(raw: Option<&str>) -> HashMap<String, String> {
