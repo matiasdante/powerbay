@@ -19,7 +19,7 @@ const AUTH_BASE: &str = "https://auth.tidal.com/v1/oauth2";
 const LOGIN_BASE: &str = "https://login.tidal.com/authorize";
 const API_BASE: &str = "https://api.tidal.com/v1";
 const DEVICE_SCOPE: &str = "r_usr w_usr w_sub";
-const PKCE_SCOPE: &str = "user.read collection.read playlists.read search.read playback";
+const PKCE_SCOPE: &str = "user.read collection.read playlists.read playlists.write search.read playback";
 const DEFAULT_REDIRECT_URI: &str = "http://localhost:8899/callback";
 // Credenciales Device Code integradas por defecto en bjarneo/cliamp (external/tidal/creds.go)
 // y cliente Android de TIDAL usado por sonora-tui para conservar FLAC Hi-Res/Lossless.
@@ -573,6 +573,100 @@ impl TidalClient {
             }
         }
         Ok(list)
+    }
+
+    pub async fn create_playlist(
+        &self,
+        session: &mut TidalSession,
+        name: &str,
+        description: Option<&str>,
+    ) -> Result<PlaylistDto, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("El nombre de la lista no puede estar vacío.".into());
+        }
+        self.ensure_fresh(session).await?;
+        let uid = session.user_id.ok_or("No se conoce el userId de TIDAL.")?;
+        let res = self
+            .http
+            .post(format!("{API_BASE}/users/{uid}/playlists"))
+            .bearer_auth(&session.access_token)
+            .query(&[("countryCode", session.country_code.as_str())])
+            .form(&[("title", name), ("description", description.unwrap_or(""))])
+            .send()
+            .await
+            .map_err(|e| format!("Error de red con TIDAL: {e}"))?;
+        let status = res.status();
+        let body: Value = res.json().await.map_err(|e| format!("JSON inválido de TIDAL: {e}"))?;
+        if !status.is_success() {
+            return Err(extract_error(&body, status.as_u16()));
+        }
+        let id = body
+            .get("uuid")
+            .or_else(|| body.get("id"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| "TIDAL no devolvió el ID de la lista creada.".to_string())?
+            .to_string();
+        let returned_name = body
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or(name)
+            .to_string();
+        Ok(PlaylistDto {
+            id,
+            name: returned_name,
+            owner: Some(session.username.clone()),
+            track_count: 0,
+            cover_url: None,
+        })
+    }
+
+    pub async fn add_tracks_to_playlist(
+        &self,
+        session: &mut TidalSession,
+        id: &str,
+        track_ids: &[String],
+    ) -> Result<(), String> {
+        let ids: Vec<&str> = track_ids.iter().map(String::as_str).filter(|s| !s.trim().is_empty()).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.ensure_fresh(session).await?;
+        let meta = self
+            .http
+            .get(format!("{API_BASE}/playlists/{id}"))
+            .bearer_auth(&session.access_token)
+            .query(&[("countryCode", session.country_code.as_str())])
+            .send()
+            .await
+            .map_err(|e| format!("Error de red con TIDAL: {e}"))?;
+        let etag = meta
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("*")
+            .to_string();
+        let joined = ids.join(",");
+        let res = self
+            .http
+            .post(format!("{API_BASE}/playlists/{id}/items"))
+            .bearer_auth(&session.access_token)
+            .header("If-None-Match", etag)
+            .query(&[("countryCode", session.country_code.as_str())])
+            .form(&[
+                ("onArtifactNotFound", "FAIL"),
+                ("onDupes", "ADD"),
+                ("trackIds", joined.as_str()),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("Error de red con TIDAL: {e}"))?;
+        let status = res.status();
+        if !status.is_success() {
+            let body: Value = res.json().await.unwrap_or(Value::Null);
+            return Err(extract_error(&body, status.as_u16()));
+        }
+        Ok(())
     }
 
     pub async fn liked_albums(&self, session: &mut TidalSession) -> Result<Vec<AlbumDto>, String> {

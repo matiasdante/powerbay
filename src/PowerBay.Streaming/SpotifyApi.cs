@@ -99,6 +99,12 @@ public sealed class SpotifyApi : IMusicService, IDirectStreamResolver, IDisposab
     public Task<IReadOnlyList<RemoteList>> ListsAsync(CancellationToken ct = default) =>
         _api.ListsAsync(ct);
 
+    public Task<RemoteList> CreatePlaylistAsync(string name, CancellationToken ct = default) =>
+        _api.CreatePlaylistAsync(name, ct);
+
+    public Task AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> trackIds, CancellationToken ct = default) =>
+        _api.AddTracksToPlaylistAsync(playlistId, trackIds, ct);
+
     public Task<IReadOnlyList<RemoteAlbum>> SavedAlbumsAsync(CancellationToken ct = default) =>
         _api.SavedAlbumsAsync(ct);
 
