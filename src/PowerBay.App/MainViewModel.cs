@@ -100,11 +100,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _toastCts;
     public const int PageSize = 50;
 
-    // ---- notificaciones toast (5 s con animación) ----
+    // ---- notificaciones toast (5 s con animación; se pausa al pasar el puntero o enfocar) ----
     [ObservableProperty] private string _toastMessage = "";
     [ObservableProperty] private ToastKind _toastKind = ToastKind.Info;
     [ObservableProperty] private bool _toastVisible;
     [ObservableProperty] private bool _toastPresent;
+    private bool _toastHeld;
     public string ToastGlyph => ErrorLocalizer.Glyph(ToastKind);
     public Avalonia.Media.IBrush ToastAccentBrush => ErrorLocalizer.AccentBrush(ToastKind);
     partial void OnToastKindChanged(ToastKind value) { OnPropertyChanged(nameof(ToastGlyph)); OnPropertyChanged(nameof(ToastAccentBrush)); }
@@ -120,23 +121,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         _toastCts?.Cancel();
         _toastCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _toastCts = cts;
         ToastMessage = text;
         ToastKind = kind;
         ToastPresent = true;
         ToastVisible = true;
-        _ = AutoDismissToastAsync(cts.Token);
+        if (!_toastHeld)
+        {
+            var cts = new CancellationTokenSource();
+            _toastCts = cts;
+            _ = AutoDismissToastAsync(cts.Token);
+        }
     }
 
-    private async Task AutoDismissToastAsync(CancellationToken ct)
+    public void SetToastHold(bool held)
+    {
+        _toastHeld = held;
+        if (held)
+        {
+            _toastCts?.Cancel();
+            return;
+        }
+        if (ToastVisible)
+        {
+            _toastCts?.Cancel();
+            _toastCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _toastCts = cts;
+            _ = AutoDismissToastAsync(cts.Token, 3000);
+        }
+    }
+
+    private async Task AutoDismissToastAsync(CancellationToken ct, int delayMs = 5000)
     {
         try
         {
-            await Task.Delay(5000, ct);
+            await Task.Delay(delayMs, ct);
+            if (_toastHeld) return;
             ToastVisible = false;
             await Task.Delay(260, ct);
-            if (!ct.IsCancellationRequested) ToastPresent = false;
+            if (!ct.IsCancellationRequested && !ToastVisible) ToastPresent = false;
         }
         catch (OperationCanceledException) { }
     }
@@ -241,6 +264,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<TrackItem> Tracks { get; } = [];
     public ObservableCollection<GroupListItem> Groups { get; } = [];
     public ObservableCollection<TrackItem> Queue { get; } = [];
+    public int QueueCount => Queue.Count;
+    public bool HasQueueItems => Queue.Count > 0;
+    public string QueueCountText => Queue.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string QueueA11yName => QueueCount > 0 ? Loc.F("Cola ({0})", QueueCount) : Loc.T("Cola");
 
     [ObservableProperty] private NavItem? _selectedNav;
     [ObservableProperty] private string _header = Loc.T("Canciones");
@@ -339,9 +366,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public AccountsViewModel Accounts { get; }
     public VisualizerViewModel Visual { get; }
 
+    private TrackRow? _nowTrack;
     [ObservableProperty] private string _nowTitle = Loc.T("Nada en reproducción");
     [ObservableProperty] private string _nowArtist = "";
+    [ObservableProperty] private string _nowAlbum = "";
     [ObservableProperty] private string _nowFormat = "";
+    [ObservableProperty] private string _nowQualityTip = "";
+    [ObservableProperty] private bool _isWasapiExclusive;
+    public bool HasNowArtist => !string.IsNullOrWhiteSpace(NowArtist);
+    public bool HasNowAlbum => !string.IsNullOrWhiteSpace(NowAlbum);
+    public bool HasNowArtistAndAlbum => HasNowArtist && HasNowAlbum;
+    public bool HasNowQuality => !string.IsNullOrWhiteSpace(NowFormat);
+    public string NowArtistTip => HasNowArtist ? Loc.F("Ver artista en Biblioteca: {0}", NowArtist) : "";
+    public string NowAlbumTip => HasNowAlbum ? Loc.F("Ver álbum en Biblioteca: {0}", NowAlbum) : "";
+    public Avalonia.Media.IBrush QualityDotBrush => Avalonia.Media.SolidColorBrush.Parse(IsWasapiExclusive ? "#3DDC84" : "#6EB5D8");
+    partial void OnNowArtistChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasNowArtist));
+        OnPropertyChanged(nameof(HasNowArtistAndAlbum));
+        OnPropertyChanged(nameof(NowArtistTip));
+    }
+    partial void OnNowAlbumChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasNowAlbum));
+        OnPropertyChanged(nameof(HasNowArtistAndAlbum));
+        OnPropertyChanged(nameof(NowAlbumTip));
+    }
+    partial void OnNowFormatChanged(string value) => OnPropertyChanged(nameof(HasNowQuality));
+    partial void OnIsWasapiExclusiveChanged(bool value) => OnPropertyChanged(nameof(QualityDotBrush));
     // Me gusta = 5, no me gusta = 1, sin valorar = 0 (misma escala 0..5 de la biblioteca).
     [ObservableProperty] private int _nowRating;
     private readonly Dictionary<long, int> _rated = [];   // valoraciones hechas en esta sesión (las filas en cola son inmutables)
@@ -352,7 +404,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool Liked => NowRating >= 4;
     public bool Disliked => NowRating is > 0 and < 3;
     public string LikeGlyph => Liked ? "" : "";
-    public string DislikeGlyph => "";   // el estado activo lo marca el círculo blanco
+    public string DislikeGlyph => "";   // el estado activo lo marca el estilo .on
     partial void OnNowRatingChanged(int value) { foreach (var n in new[] { nameof(Liked), nameof(Disliked), nameof(LikeGlyph), nameof(DislikeGlyph) }) OnPropertyChanged(n); }
     private void Rate(int v)
     {
@@ -362,15 +414,100 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _repo.SetRating(_nowId, nv); _rated[_nowId] = nv; NowRating = nv;
             var isFav = nv >= 4;
             SyncVisibleTrackFavorite(_nowId.ToString(), "local", isFav);
+            ShowToast(nv >= 4 ? Loc.T("Guardado en Me gusta") : nv > 0 ? Loc.T("Marcado como No me gusta") : Loc.T("Valoración quitada"));
             return;
         }
         if (v >= 4 && _pc?.Current is { } cur && RemoteTrack.ParseUri(cur.Path) is var (svc, id))
         {
             ToggleTrackFavoriteRow(cur);
+            ShowToast(Liked ? Loc.T("Guardado en Me gusta") : Loc.T("Quitado de Me gusta"));
         }
     }
     [RelayCommand] private void Like() => Rate(5);
     [RelayCommand] private void Dislike() => Rate(1);
+
+    [RelayCommand]
+    private void OpenNowArtist()
+    {
+        if (_nowTrack is null || !HasNowArtist) return;
+        if (_nowTrack.Id > 0)
+        {
+            var match = _repo.Artists().FirstOrDefault(a => string.Equals(a.Name, NowArtist, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                NavigateToLocalGroup(Section.Artists, FavoriteKind.Artist, match, new TrackFilter(ArtistId: match.Id));
+                return;
+            }
+            OpenLibrarySearch(NowArtist, SearchSource.Local, SearchFilter.Artists);
+            return;
+        }
+        var src = RemoteSearchSourceOf(_nowTrack.Path);
+        OpenLibrarySearch(NowArtist, src, src == SearchSource.YouTube ? SearchFilter.Tracks : SearchFilter.Artists);
+    }
+
+    [RelayCommand]
+    private void OpenNowAlbum()
+    {
+        if (_nowTrack is null || !HasNowAlbum) return;
+        if (_nowTrack.Id > 0)
+        {
+            var albums = _repo.Albums();
+            var match = (_nowTrack.AlbumId is { } aid ? albums.FirstOrDefault(a => a.Id == aid) : null)
+                        ?? albums.FirstOrDefault(a => string.Equals(a.Name, NowAlbum, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                NavigateToLocalGroup(Section.Albums, FavoriteKind.Album, match, new TrackFilter(AlbumId: match.Id));
+                return;
+            }
+            if (_nowTrack.AlbumId is { } fallbackId)
+            {
+                NavigateToLocalGroup(Section.Albums, FavoriteKind.Album, new GroupRow(fallbackId, NowAlbum, 0, NowArtist), new TrackFilter(AlbumId: fallbackId));
+                return;
+            }
+            OpenLibrarySearch(NowAlbum, SearchSource.Local, SearchFilter.Albums);
+            return;
+        }
+        var src = RemoteSearchSourceOf(_nowTrack.Path);
+        OpenLibrarySearch(NowAlbum, src, src == SearchSource.YouTube ? SearchFilter.Tracks : SearchFilter.Albums);
+    }
+
+    private SearchSource RemoteSearchSourceOf(string path) => RemoteTrack.ParseUri(path)?.Service switch
+    {
+        "spotify" => SearchSource.Spotify,
+        "tidal" => SearchSource.Tidal,
+        "yt" => SearchSource.YouTube,
+        _ => SearchSource.All,
+    };
+
+    private void NavigateToLocalGroup(Section section, FavoriteKind favKind, GroupRow row, TrackFilter filter)
+    {
+        InSearchMode = false;
+        ShowFavoriteTabs = false;
+        ShowHome = ShowMenu = ShowSound = ShowVisualizer = ShowLyrics = ShowAppearance = ShowAccounts = false;
+        ShowPlaylistTools = false;
+        _openPlaylist = null;
+        _searchGroupKind = null;
+        Tab = 0;
+        var cat = Categories.First(c => c.Nav.Section == section);
+        HeaderGlyph = cat.Glyph;
+        HeaderColor = cat.Color;
+        HeaderLogo = null;
+        Header = row.Name;
+        SetPlaylistFavoriteCtx(new FavoriteItemEntry(favKind, "local", row.Id.ToString(), row.Name, row.Count, row.Extra));
+        ShowTracksPaged(_repo.Tracks(filter));
+        _groupSection = section;
+        CanGoBack = true;
+    }
+
+    private void OpenLibrarySearch(string query, SearchSource source, SearchFilter filter)
+    {
+        _suppressSourceReset = true;
+        SelectedSource = SearchSources.First(x => x.Source == source);
+        _suppressSourceReset = false;
+        SelectedFilter = filter;
+        SearchText = query;
+        GoSearch();
+    }
 
     // ---- temporizador de sueño ----
     private DateTime? _sleepAt;
@@ -379,13 +516,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _sleepText = "";
     public bool SleepActive => _sleepAt is not null || _sleepAtEnd;
     /// <summary>minutos &gt; 0: dentro de ese plazo; 0: al terminar la pista actual; &lt; 0: desactivar.</summary>
-    public void SetSleep(int minutes)
+    public void SetSleep(int minutes, bool notify = true)
     {
         RestoreFade();
         _sleepAt = minutes > 0 ? DateTime.UtcNow.AddMinutes(minutes) : null;
         _sleepAtEnd = minutes == 0;
         SleepText = minutes == 0 ? "fin" : "";
         OnPropertyChanged(nameof(SleepActive));
+        if (!notify) return;
+        ShowToast(minutes > 0
+            ? Loc.F("Temporizador de sueño: {0} minutos", minutes)
+            : minutes == 0 ? Loc.T("Pausa al terminar esta pista") : Loc.T("Temporizador de sueño desactivado"));
     }
     private void RestoreFade() { if (_fadeBase >= 0 && _player is not null) _player.Volume = (float)Volume; _fadeBase = -1; }
     private void SleepTick()
@@ -393,7 +534,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_sleepAt is { } at)
         {
             var left = at - DateTime.UtcNow;
-            if (left <= TimeSpan.Zero) { Pause(); SetSleep(-1); return; }
+            if (left <= TimeSpan.Zero) { Pause(); SetSleep(-1, notify: false); return; }
             SleepText = TrackItem.Fmt(left);
             if (left < TimeSpan.FromSeconds(10) && _player is not null)   // baja el volumen en los últimos 10 s
             {
@@ -401,7 +542,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _player.Volume = (float)(Volume * left.TotalSeconds / 10);
             }
         }
-        else if (_sleepAtEnd && _pc?.IsPlaying == true && DurationMs - PositionMs < 300) { Pause(); SetSleep(-1); }
+        else if (_sleepAtEnd && _pc?.IsPlaying == true && DurationMs - PositionMs < 300) { Pause(); SetSleep(-1, notify: false); }
     }
     [ObservableProperty] private Bitmap? _cover;
     public byte[]? CoverBytes { get; private set; }
@@ -413,10 +554,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _shuffle;
     [ObservableProperty] private RepeatMode _repeat;
     [ObservableProperty] private double _volume = 0.8;
+    [ObservableProperty] private bool _isMuted;
+    private double _preMuteVolume = 0.8;
+    private bool _suppressMuteSync;
 
     public string PlayGlyph => IsPlaying ? "" : "";
+    public string PlayPauseTip => IsPlaying ? Loc.T("Pausar") : Loc.T("Reproducir");
     public string RepeatGlyph => Repeat == RepeatMode.One ? "" : "";
     public bool RepeatOn => Repeat != RepeatMode.Off;
+    public bool RepeatIsOne => Repeat == RepeatMode.One;
+    public string RepeatTip => Repeat switch
+    {
+        RepeatMode.All => Loc.T("Repetir: toda la cola"),
+        RepeatMode.One => Loc.T("Repetir: esta pista"),
+        _ => Loc.T("Repetir: desactivado"),
+    };
+    public string ShuffleTip => Shuffle ? Loc.T("Aleatorio: activado") : Loc.T("Aleatorio: desactivado");
+    public string VolumePercentText => $"{(int)Math.Round(Math.Clamp(Volume, 0, 1) * 100)}%";
+    public string VolumeGlyph => (IsMuted || Volume <= 0.0001) ? "\uE74F"
+        : Volume < 0.34 ? "\uE993"
+        : Volume < 0.67 ? "\uE994"
+        : "\uE995";
+    public string MuteTip => (IsMuted || Volume <= 0.0001) ? Loc.T("Activar sonido") : Loc.T("Silenciar");
+    public string VolumeA11yName => (IsMuted || Volume <= 0.0001)
+        ? Loc.T("Volumen: silenciado")
+        : Loc.F("Volumen: {0}%", (int)Math.Round(Math.Clamp(Volume, 0, 1) * 100));
+    partial void OnShuffleChanged(bool value) => OnPropertyChanged(nameof(ShuffleTip));
+    partial void OnRepeatChanged(RepeatMode value)
+    {
+        OnPropertyChanged(nameof(RepeatGlyph));
+        OnPropertyChanged(nameof(RepeatOn));
+        OnPropertyChanged(nameof(RepeatIsOne));
+        OnPropertyChanged(nameof(RepeatTip));
+    }
+    partial void OnIsMutedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(VolumeGlyph));
+        OnPropertyChanged(nameof(MuteTip));
+        OnPropertyChanged(nameof(VolumeA11yName));
+    }
     [ObservableProperty] private IReadOnlyList<double>? _waveform;
     public double Progress => Math.Clamp(PositionMs / Math.Max(1, DurationMs), 0, 1);
     partial void OnPositionMsChanged(double value) => OnPropertyChanged(nameof(Progress));
@@ -453,6 +629,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Lyrics = new LyricsViewModel(_playlists, new LyricsResolver(new LrcLibClient(lrcHttp), Accounts.ServiceOf, PowerBay.Library.Lyrics.LoadRaw, Path.Combine(dir, "lyrics")));
         Volume = double.TryParse(Environment.GetEnvironmentVariable("POWERBAY_VOLUME"), System.Globalization.CultureInfo.InvariantCulture, out var v0)
             ? v0 : _settings.GetDouble("volume", 0.8);
+        _preMuteVolume = Volume > 0.01 ? Volume : 0.8;
+        IsMuted = Volume <= 0.0001;
         Shuffle = _settings.GetBool("shuffle", false);
         Repeat = Enum.TryParse<RepeatMode>(_settings.Get("repeat"), out var rm) ? rm : RepeatMode.Off;
 
@@ -472,6 +650,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Appearance = new AppearanceViewModel(_settings);
         Sound = new SoundViewModel(_player, _player, _settings, new EqPresetStore(db));
         Sound.PullVolume(Volume); Sound.VolumeSink = v => Volume = v;
+        Sound.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(SoundViewModel.EqEnabled) or nameof(SoundViewModel.ToneEnabled) or nameof(SoundViewModel.RevEnabled)
+                or nameof(SoundViewModel.Mono) or nameof(SoundViewModel.Balance) or nameof(SoundViewModel.Expand)
+                or nameof(SoundViewModel.TempoPct) or nameof(SoundViewModel.RgMode) or nameof(SoundViewModel.Exclusive)
+                or nameof(SoundViewModel.OutputInfo))
+                UpdateNowFormat(_nowTrack);
+        };
         RestoreQueue();
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Normal, (_, _) => OnTick());
         _timer.Start();
@@ -1712,8 +1898,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void PlayNextTracks(IEnumerable<TrackItem> items) { foreach (var i in items.Reverse()) _pc?.PlayNext(i.Row); RefreshQueue(); }
     public void RemoveFromQueue(int i) { _pc?.RemoveAt(i); RefreshQueue(); }
     public void MoveInQueue(int i, int delta) { _pc?.Move(i, i + delta); RefreshQueue(); }
-    [RelayCommand] private void ClearQueue() { _pc?.ClearQueue(); RefreshQueue(); }
-    [RelayCommand] private void AddBookmark() { if (_pc?.Now is { } n) Lyrics.AddBookmark(n.Position); }
+    [RelayCommand] private void ClearQueue() { _pc?.ClearQueue(); RefreshQueue(); ShowToast(Loc.T("Cola vaciada")); }
+    [RelayCommand]
+    private void AddBookmark()
+    {
+        if (_pc?.Now is not { } n) return;
+        Lyrics.AddBookmark(n.Position);
+        ShowToast(Loc.F("Marcador guardado en {0}", TrackItem.Fmt(n.Position)));
+    }
     public void SeekToBookmark(BookmarkItem b) => SeekTo(b.Row.PositionMs);
 
     /// <summary>Vuelve a leer la sección actual; si cambiaron etiquetas, reescanea las carpetas raíz (el escaneo es incremental).</summary>
@@ -1782,20 +1974,54 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ToggleShuffle()
     {
         Shuffle = !Shuffle;
-        if (_pc is null) return;
-        _pc.Queue.Shuffle = Shuffle; _pc.QueueChanged(); RefreshQueue();
+        if (_pc is not null)
+        {
+            _pc.Queue.Shuffle = Shuffle; _pc.QueueChanged(); RefreshQueue();
+        }
+        ShowToast(Shuffle ? Loc.T("Aleatorio activado") : Loc.T("Aleatorio desactivado"));
     }
 
     [RelayCommand]
     private void CycleRepeat()
     {
         Repeat = Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
-        if (_pc is null) return;
-        _pc.Queue.Repeat = Repeat; _pc.QueueChanged();
-        OnPropertyChanged(nameof(RepeatGlyph)); OnPropertyChanged(nameof(RepeatOn));
+        if (_pc is not null)
+        {
+            _pc.Queue.Repeat = Repeat; _pc.QueueChanged();
+        }
+        ShowToast(RepeatTip);
     }
 
     [RelayCommand] private void ToggleQueue() { ShowQueue = !ShowQueue; if (ShowQueue) RefreshQueue(); }
+
+    [RelayCommand]
+    private void ToggleMute()
+    {
+        if (IsMuted || Volume <= 0.0001)
+        {
+            var target = _preMuteVolume > 0.01 ? _preMuteVolume : 0.5;
+            _suppressMuteSync = true;
+            IsMuted = false;
+            Volume = target;
+            _suppressMuteSync = false;
+            ShowToast(Loc.F("Sonido restaurado ({0}%)", (int)Math.Round(target * 100)));
+        }
+        else
+        {
+            _preMuteVolume = Volume;
+            _suppressMuteSync = true;
+            IsMuted = true;
+            Volume = 0;
+            _suppressMuteSync = false;
+            ShowToast(Loc.T("Audio silenciado"));
+        }
+    }
+
+    public void AdjustVolume(double delta)
+    {
+        var next = Math.Clamp(Math.Round((Volume + delta) * 100) / 100.0, 0, 1);
+        Volume = next;
+    }
 
     public void SeekTo(double ms)
     {
@@ -1807,16 +2033,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnIsPlayingChanged(bool value)
     {
         OnPropertyChanged(nameof(PlayGlyph));
+        OnPropertyChanged(nameof(PlayPauseTip));
         if (!_applyingRemoteConnect && _pc?.Current is { } cur && RemoteTrack.ParseUri(cur.Path) is ("spotify", _))
             _ = Accounts.Spotify.Api.SyncConnectAsync(value ? "play" : "pause");
     }
-    partial void OnVolumeChanged(double value) { Sound?.PullVolume(value); if (_player is not null && _fadeBase < 0) _player.Volume = (float)value; }
+    partial void OnVolumeChanged(double value)
+    {
+        if (!_suppressMuteSync)
+        {
+            if (value > 0.0001)
+            {
+                _preMuteVolume = value;
+                if (IsMuted) IsMuted = false;
+            }
+            else if (!IsMuted)
+            {
+                IsMuted = true;
+            }
+        }
+        OnPropertyChanged(nameof(VolumePercentText));
+        OnPropertyChanged(nameof(VolumeGlyph));
+        OnPropertyChanged(nameof(MuteTip));
+        OnPropertyChanged(nameof(VolumeA11yName));
+        Sound?.PullVolume(value);
+        if (_player is not null && _fadeBase < 0) _player.Volume = (float)value;
+    }
 
     private void RefreshQueue()
     {
         if (_pc is null) return;
         Queue.Clear();
         var i = 1; foreach (var r in _pc.Queue.Items) Queue.Add(new TrackItem(r, i++));
+        OnPropertyChanged(nameof(QueueCount));
+        OnPropertyChanged(nameof(HasQueueItems));
+        OnPropertyChanged(nameof(QueueCountText));
+        OnPropertyChanged(nameof(QueueA11yName));
     }
 
     private int _connectPollTick;
@@ -1870,21 +2121,63 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally { _pollingConnect = false; }
     }
 
+    private string BuildDspTag()
+    {
+        var active = new List<string>(4);
+        if (Sound.EqEnabled) active.Add("EQ");
+        if (Sound.ToneEnabled) active.Add(Loc.T("Tono"));
+        if (Sound.RevEnabled) active.Add("Reverb");
+        if (Sound.RgMode != 0) active.Add("RG");
+        if (Sound.Mono || Math.Abs(Sound.Balance) > 0.01 || Sound.Expand > 0.01 || Math.Abs(Sound.TempoPct) > 0.01)
+            active.Add("DSP");
+        return active.Count switch
+        {
+            0 => Loc.T("Directo"),
+            <= 2 => string.Join("+", active),
+            _ => $"DSP ({active.Count})",
+        };
+    }
+
     private void UpdateNowFormat(TrackRow? t)
     {
-        if (t is null) { NowFormat = ""; return; }
+        if (t is null)
+        {
+            NowFormat = "";
+            NowQualityTip = "";
+            IsWasapiExclusive = false;
+            return;
+        }
+        var parts = new List<string>(5);
         if (Online.IsRemote(t.Path))
         {
             var svc = RemoteTrack.ParseUri(t.Path)?.Service ?? t.Codec;
-            NowFormat = StreamFormat.DescribeRemote(svc, Online.TryGetStream(t.Path));
-            return;
+            var desc = StreamFormat.DescribeRemote(svc, Online.TryGetStream(t.Path));
+            if (!string.IsNullOrWhiteSpace(desc)) parts.Add(desc);
         }
-        NowFormat = string.Join("  ", new[]
+        else
         {
-            t.SampleRate > 0 ? $"{t.SampleRate / 1000.0:0.#} kHz" : null,
-            t.BitrateKbps is { } k ? $"{k} kbps" : null,
-            t.Codec.ToUpperInvariant(),
-        }.Where(x => x is not null));
+            if (!string.IsNullOrWhiteSpace(t.Codec)) parts.Add(t.Codec.ToUpperInvariant());
+            if (t.BitDepth is > 0 && t.SampleRate > 0)
+                parts.Add($"{t.BitDepth}-bit / {t.SampleRate / 1000.0:0.#} kHz");
+            else if (t.BitDepth is > 0)
+                parts.Add($"{t.BitDepth}-bit");
+            else if (t.SampleRate > 0)
+                parts.Add($"{t.SampleRate / 1000.0:0.#} kHz");
+            if (t.BitDepth is null or <= 0 && t.BitrateKbps is > 0)
+                parts.Add($"{t.BitrateKbps} kbps");
+        }
+        parts.Add(BuildDspTag());
+        if (_player is not null && _player.Output.SampleRate > 0)
+        {
+            IsWasapiExclusive = _player.Output.Exclusive;
+            parts.Add(IsWasapiExclusive ? Loc.T("WASAPI Excl.") : "WASAPI");
+        }
+        else
+        {
+            IsWasapiExclusive = false;
+        }
+        NowFormat = string.Join(" · ", parts);
+        NowQualityTip = Loc.F("Calidad de audio: {0}. Clic para abrir Sonido.", NowFormat);
     }
 
     private void OnTrackReady(TrackRow t)
@@ -1936,11 +2229,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async void OnTrackChanged(TrackRow? t)
     {
         // "Al terminar esta pista": si la pista cambió porque la anterior llegó a su fin (no por un salto manual), pausa.
-        if (_sleepAtEnd && t is not null && _lastDur > 1 && _lastDur - _lastPos < 2500) { Pause(); SetSleep(-1); }
+        if (_sleepAtEnd && t is not null && _lastDur > 1 && _lastDur - _lastPos < 2500) { Pause(); SetSleep(-1, notify: false); }
+        _nowTrack = t;
         _nowId = t?.Id ?? 0;
         NowRating = t is null ? 0 : (t.Id > 0 ? RatingOf(t) : (IsTrackFavorite(t) ? 5 : 0));
         NowTitle = t?.Title ?? Loc.T("Nada en reproducción");
-        NowArtist = t is null ? "" : string.Join(" - ", new[] { t.Artist, t.Album }.Where(s => !string.IsNullOrEmpty(s)));
+        NowArtist = t?.Artist ?? "";
+        NowAlbum = t?.Album ?? "";
         UpdateNowFormat(t);
         IsPlaying = _pc?.IsPlaying ?? false;
         Lyrics.SetTrack(t);
@@ -1964,7 +2259,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _ = LoadWaveformAsync(streamUrl, 0, null, wgen, _waveCts.Token);
         }
         SaveState();   // por si la app se cierra de golpe
-        if (ShowQueue) RefreshQueue();
+        if (ShowQueue || Queue.Count != (_pc?.Queue.Count ?? 0)) RefreshQueue();
         var gen = ++_coverGen;
         if (t is null) { CoverBytes = null; Cover = null; return; }
         var bytes = Online.IsRemote(t.Path) ? await Online.CoverAsync(t.Path) : await Task.Run(() => CoverArt.Load(t.Path));
