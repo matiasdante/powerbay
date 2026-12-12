@@ -16,15 +16,39 @@ public sealed class WaveformControl : Control
 {
     public static readonly StyledProperty<IReadOnlyList<double>?> PeaksProperty = AvaloniaProperty.Register<WaveformControl, IReadOnlyList<double>?>(nameof(Peaks));
     public static readonly StyledProperty<double> ProgressProperty = AvaloniaProperty.Register<WaveformControl, double>(nameof(Progress));
-    private const double Pitch = 7.5, BarW = 4;
-    private static readonly IBrush Done = Brushes.White;
-    private static readonly IBrush HoverFill = new SolidColorBrush(Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF));
-    private static readonly IBrush Todo = new SolidColorBrush(Color.FromArgb(0x52, 0xFF, 0xFF, 0xFF));
-    private static readonly IBrush CursorBrush = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF));
+    private const double Pitch = 5.5, BarW = 2.8;
+    private IBrush _done = Brushes.White;
+    private IBrush _hoverFill = new SolidColorBrush(Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF));
+    private IBrush _todo = new SolidColorBrush(Color.FromArgb(0x52, 0xFF, 0xFF, 0xFF));
+    private IBrush _cursor = Brushes.White;
+    private IBrush _focus = Brushes.White;
     private bool _drag;
     private double _dragFrac;
     private double? _hoverFrac;
     private bool _kbd;
+
+    private void RebuildBrushes()
+    {
+        _done = ThemeService.Brush("PowerBayAccent");
+        _cursor = _done;
+        _focus = _done;
+        _todo = ThemeService.Brush("PowerBayWaveTodo");
+        _hoverFill = ThemeService.Brush("PowerBayWaveHover");
+        InvalidateVisual();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ThemeService.Changed += RebuildBrushes;
+        RebuildBrushes();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ThemeService.Changed -= RebuildBrushes;
+        base.OnDetachedFromVisualTree(e);
+    }
 
     static WaveformControl() => AffectsRender<WaveformControl>(PeaksProperty, ProgressProperty);
 
@@ -64,33 +88,81 @@ public sealed class WaveformControl : Control
         var w = Bounds.Width; var h = Bounds.Height;
         if (w <= 0 || h <= 0) return;
         ctx.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));   // área clicable también entre las barras
-        if (_kbd) ctx.DrawRectangle(null, new Pen(Brushes.White, 2), new RoundedRect(new Rect(1, 1, w - 2, h - 2), 8));
+        if (_kbd) ctx.DrawRectangle(null, new Pen(_focus, 2), new RoundedRect(new Rect(1, 1, w - 2, h - 2), 8));
         var n = Math.Max(1, (int)(w / Pitch));
         var pk = Peaks;
         var played = _drag ? _dragFrac : Math.Clamp(Progress, 0, 1);
-        var usableH = Math.Max(BarW, h - 4);
-        for (var i = 0; i < n; i++)
+        var usableH = Math.Max(BarW, h - 8);
+
+        // Promedio por cubo + contraste por percentiles (p15..p98 de barras no silenciosas) para revelar picos y valles incluso en masters muy comprimidos.
+        var vals = new double[n];
+        var nonSilent = new List<double>(n);
+        if (pk is { Count: > 0 })
         {
-            double v = 0.05;   // sin forma de onda todavía: barras mínimas, la barra sigue siendo usable
-            if (pk is { Count: > 0 })
+            for (var i = 0; i < n; i++)
             {
                 int a = i * pk.Count / n, b = Math.Max(a + 1, (i + 1) * pk.Count / n);
-                v = 0;
-                for (var k = a; k < b && k < pk.Count; k++) v = Math.Max(v, pk[k]);
+                double sum = 0;
+                int cnt = 0;
+                for (var k = a; k < b && k < pk.Count; k++) { sum += Math.Clamp(pk[k], 0, 1); cnt++; }
+                var avg = cnt > 0 ? sum / cnt : 0.04;
+                vals[i] = avg;
+                if (avg > 0.04) nonSilent.Add(avg);
             }
-            var bh = Math.Max(BarW, Math.Sqrt(Math.Clamp(v, 0, 1)) * usableH);   // raíz: realza los pasajes suaves
+        }
+        else
+        {
+            for (var i = 0; i < n; i++)
+                vals[i] = 0.20 + 0.14 * Math.Sin(i * 0.42) * Math.Cos(i * 0.17);
+        }
+
+        double pLow = 0.05, pHigh = 1.0;
+        if (nonSilent.Count >= 4)
+        {
+            nonSilent.Sort();
+            pLow = nonSilent[(int)(nonSilent.Count * 0.15)];
+            pHigh = nonSilent[Math.Min(nonSilent.Count - 1, (int)(nonSilent.Count * 0.98))];
+            if (pHigh - pLow < 0.02) { pLow = Math.Max(0, pHigh - 0.15); }
+        }
+        var pSpan = Math.Max(0.02, pHigh - pLow);
+
+        for (var i = 0; i < n; i++)
+        {
+            double shaped;
+            if (pk is { Count: > 0 })
+            {
+                if (vals[i] <= pLow)
+                    shaped = 0.10 + 0.16 * (pLow > 0.001 ? Math.Clamp(vals[i] / pLow, 0, 1) : 0);
+                else
+                {
+                    var norm = Math.Clamp((vals[i] - pLow) / pSpan, 0, 1);
+                    shaped = 0.26 + 0.74 * Math.Pow(norm, 1.6);
+                }
+            }
+            else
+            {
+                shaped = vals[i];
+            }
+            var bh = Math.Max(BarW * 1.4, shaped * usableH);
             var x = i * Pitch + (Pitch - BarW) / 2;
             var barFrac = (i + 0.5) / n;
             var brush = barFrac <= played
-                ? Done
-                : (_hoverFrac is { } hf && barFrac <= hf ? HoverFill : Todo);
+                ? _done
+                : (_hoverFrac is { } hf && barFrac <= hf ? _hoverFill : _todo);
             ctx.DrawRectangle(brush, null, new RoundedRect(new Rect(x, (h - bh) / 2, BarW, bh), BarW / 2));
+        }
+
+        // Cabezal vertical principal sobre la posición reproducida (un poco más alto que las barras).
+        if (played > 0.001 || _drag)
+        {
+            var px = Math.Clamp(played * w, 1.5, Math.Max(1.5, w - 1.5));
+            ctx.DrawRectangle(_done, null, new RoundedRect(new Rect(px - 1.1, 1, 2.2, Math.Max(4, h - 2)), 1.1));
         }
 
         if (_hoverFrac is { } cursorFrac)
         {
             var cx = Math.Clamp(cursorFrac * w, 1, Math.Max(1, w - 1));
-            ctx.DrawRectangle(CursorBrush, null, new RoundedRect(new Rect(cx - 0.75, 2, 1.5, Math.Max(2, h - 4)), 0.75));
+            ctx.DrawRectangle(_hoverFill, null, new RoundedRect(new Rect(cx - 0.75, 3, 1.5, Math.Max(2, h - 6)), 0.75));
         }
     }
 
