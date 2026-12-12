@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,14 +10,21 @@ namespace PowerBay.App;
 /// <summary>
 /// Forma de onda de la pista como barras redondeadas (picos 0..1); la parte reproducida va en blanco.
 /// También es la barra de búsqueda: clic o arrastre llaman a <see cref="Scrub"/> y, al soltar, a <see cref="Commit"/> (fracción 0..1).
+/// Expone <see cref="HoverChanged"/> para mostrar el tooltip de tiempo sobre el puntero o durante el arrastre.
 /// </summary>
 public sealed class WaveformControl : Control
 {
     public static readonly StyledProperty<IReadOnlyList<double>?> PeaksProperty = AvaloniaProperty.Register<WaveformControl, IReadOnlyList<double>?>(nameof(Peaks));
     public static readonly StyledProperty<double> ProgressProperty = AvaloniaProperty.Register<WaveformControl, double>(nameof(Progress));
-    private const double Pitch = 10, BarW = 6;
-    private static readonly IBrush Done = Brushes.White, Todo = new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF));
+    private const double Pitch = 7.5, BarW = 4;
+    private static readonly IBrush Done = Brushes.White;
+    private static readonly IBrush HoverFill = new SolidColorBrush(Color.FromArgb(0x9E, 0xFF, 0xFF, 0xFF));
+    private static readonly IBrush Todo = new SolidColorBrush(Color.FromArgb(0x52, 0xFF, 0xFF, 0xFF));
+    private static readonly IBrush CursorBrush = new SolidColorBrush(Color.FromArgb(0xD8, 0xFF, 0xFF, 0xFF));
     private bool _drag;
+    private double _dragFrac;
+    private double? _hoverFrac;
+    private bool _kbd;
 
     static WaveformControl() => AffectsRender<WaveformControl>(PeaksProperty, ProgressProperty);
 
@@ -24,46 +32,68 @@ public sealed class WaveformControl : Control
     public double Progress { get => GetValue(ProgressProperty); set => SetValue(ProgressProperty, value); }
     public event Action<double>? Scrub;
     public event Action<double>? Commit;
+    /// <summary>Se dispara si se pierde la captura del puntero durante el arrastre para no dejar el seek trabado.</summary>
+    public event Action? ScrubCancelled;
+    /// <summary>Notifica fracción bajo el puntero (o null al salir), posición X y ancho total para ubicar el tooltip de tiempo.</summary>
+    public event Action<double?, double, double>? HoverChanged;
     /// <summary>Flechas izquierda/derecha: segundos a saltar (alternativa por teclado al arrastre).</summary>
     public event Action<int>? Nudge;
-    private bool _kbd;
 
-    public WaveformControl() { Cursor = new Cursor(StandardCursorType.Hand); Focusable = true; }
+    public WaveformControl()
+    {
+        Cursor = new Cursor(StandardCursorType.Hand);
+        Focusable = true;
+        AutomationProperties.SetName(this, Loc.T("Posición de reproducción"));
+    }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.Key == Key.Home) { Commit?.Invoke(0); _kbd = true; e.Handled = true; InvalidateVisual(); return; }
+        if (e.Key == Key.End) { Commit?.Invoke(1); _kbd = true; e.Handled = true; InvalidateVisual(); return; }
         var s = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 30 : 5;
         if (e.Key == Key.Left) Nudge?.Invoke(-s); else if (e.Key == Key.Right) Nudge?.Invoke(s); else return;
         _kbd = true; e.Handled = true; InvalidateVisual();
     }
+
     protected override void OnGotFocus(FocusChangedEventArgs e) { base.OnGotFocus(e); _kbd = e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional; InvalidateVisual(); }
     protected override void OnLostFocus(FocusChangedEventArgs e) { base.OnLostFocus(e); _kbd = false; InvalidateVisual(); }
 
     public override void Render(DrawingContext ctx)
     {
         var w = Bounds.Width; var h = Bounds.Height;
+        if (w <= 0 || h <= 0) return;
         ctx.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));   // área clicable también entre las barras
-        if (_kbd) ctx.DrawRectangle(null, new Pen(Brushes.White, 2), new RoundedRect(new Rect(1, 1, w - 2, h - 2), 10));
+        if (_kbd) ctx.DrawRectangle(null, new Pen(Brushes.White, 2), new RoundedRect(new Rect(1, 1, w - 2, h - 2), 8));
         var n = Math.Max(1, (int)(w / Pitch));
         var pk = Peaks;
         var played = _drag ? _dragFrac : Math.Clamp(Progress, 0, 1);
+        var usableH = Math.Max(BarW, h - 4);
         for (var i = 0; i < n; i++)
         {
-            double v = 0.04;   // sin forma de onda todavía: barras mínimas, la barra sigue siendo usable
+            double v = 0.05;   // sin forma de onda todavía: barras mínimas, la barra sigue siendo usable
             if (pk is { Count: > 0 })
             {
                 int a = i * pk.Count / n, b = Math.Max(a + 1, (i + 1) * pk.Count / n);
                 v = 0;
                 for (var k = a; k < b && k < pk.Count; k++) v = Math.Max(v, pk[k]);
             }
-            var bh = Math.Max(BarW, Math.Sqrt(Math.Clamp(v, 0, 1)) * h);   // raíz: realza los pasajes suaves
+            var bh = Math.Max(BarW, Math.Sqrt(Math.Clamp(v, 0, 1)) * usableH);   // raíz: realza los pasajes suaves
             var x = i * Pitch + (Pitch - BarW) / 2;
-            ctx.DrawRectangle((i + 0.5) / n <= played ? Done : Todo, null, new RoundedRect(new Rect(x, (h - bh) / 2, BarW, bh), BarW / 2));
+            var barFrac = (i + 0.5) / n;
+            var brush = barFrac <= played
+                ? Done
+                : (_hoverFrac is { } hf && barFrac <= hf ? HoverFill : Todo);
+            ctx.DrawRectangle(brush, null, new RoundedRect(new Rect(x, (h - bh) / 2, BarW, bh), BarW / 2));
+        }
+
+        if (_hoverFrac is { } cursorFrac)
+        {
+            var cx = Math.Clamp(cursorFrac * w, 1, Math.Max(1, w - 1));
+            ctx.DrawRectangle(CursorBrush, null, new RoundedRect(new Rect(cx - 0.75, 2, 1.5, Math.Max(2, h - 4)), 0.75));
         }
     }
 
-    private double _dragFrac;
     private double Frac(PointerEventArgs e) => Math.Clamp(e.GetPosition(this).X / Math.Max(1, Bounds.Width), 0, 1);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -71,14 +101,25 @@ public sealed class WaveformControl : Control
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         _drag = true; e.Pointer.Capture(this);
-        _dragFrac = Frac(e); Scrub?.Invoke(_dragFrac); InvalidateVisual();
+        _dragFrac = Frac(e);
+        _hoverFrac = _dragFrac;
+        Scrub?.Invoke(_dragFrac);
+        HoverChanged?.Invoke(_dragFrac, _dragFrac * Bounds.Width, Bounds.Width);
+        InvalidateVisual();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_drag) return;
-        _dragFrac = Frac(e); Scrub?.Invoke(_dragFrac); InvalidateVisual();
+        var f = Frac(e);
+        _hoverFrac = f;
+        HoverChanged?.Invoke(f, f * Bounds.Width, Bounds.Width);
+        if (_drag)
+        {
+            _dragFrac = f;
+            Scrub?.Invoke(_dragFrac);
+        }
+        InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -86,6 +127,39 @@ public sealed class WaveformControl : Control
         base.OnPointerReleased(e);
         if (!_drag) return;
         _drag = false; e.Pointer.Capture(null);
-        Commit?.Invoke(Frac(e)); InvalidateVisual();
+        var f = Frac(e);
+        Commit?.Invoke(f);
+        var pos = e.GetPosition(this);
+        if (pos.X < 0 || pos.X > Bounds.Width || pos.Y < 0 || pos.Y > Bounds.Height)
+        {
+            _hoverFrac = null;
+            HoverChanged?.Invoke(null, 0, Bounds.Width);
+        }
+        else
+        {
+            _hoverFrac = f;
+            HoverChanged?.Invoke(f, f * Bounds.Width, Bounds.Width);
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (_drag) return;
+        _hoverFrac = null;
+        HoverChanged?.Invoke(null, 0, Bounds.Width);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (!_drag) return;
+        _drag = false;
+        _hoverFrac = null;
+        HoverChanged?.Invoke(null, 0, Bounds.Width);
+        ScrubCancelled?.Invoke();
+        InvalidateVisual();
     }
 }
