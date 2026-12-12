@@ -184,7 +184,7 @@ jobs:
 
           $notes = @(
             "Instalador en línea de PowerBay $version para Windows 10/11 x64.", '',
-            'Descargá `' + $installer.Name + '` y ejecutalo (no requiere administrador). Necesita internet: durante la instalación baja las librerías nativas (`PowerBay-native-x64.zip`, de este mismo release), el runtime de C++ y .NET 10 si faltan, y yt-dlp.', ''
+            'Descargá `' + $installer.Name + '` y ejecutalo (no requiere administrador). Necesita internet: durante la instalación baja las librerías nativas (`PowerBay-native-x64.zip`), los sidecars de streaming (`pb-tidal-x64.exe` y `pb-spotify-x64.exe`, todo de este mismo release), el runtime de C++ y .NET 10 si faltan, y `yt-dlp`.', ''
           )
           if ($env:SIGN_ENABLED -eq 'true') {
             $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($env:PFX_PATH, $env:PFX_PWD)

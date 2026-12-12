@@ -9,6 +9,23 @@ falla si no encuentra esa sección).
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-12
+
+### Añadido
+- Sidecars independientes en Rust para reproducción directa pasando por el motor DSP de PowerBay:
+  - `pb-tidal` (`tools\pb-tidal.exe`): autenticación por OAuth Device Code sin Client ID manual, streaming directo en FLAC Hi-Res/Lossless (incluyendo DASH MPD), letras sincronizadas y listados paginados.
+  - `pb-spotify` (`tools\pb-spotify.exe`): sesión con `librespot` + Pathfinder/spclient sin portal de desarrollador, streaming directo Ogg Vorbis (hasta 320 kbps con Spotify Premium), letras sincronizadas y **Spotify Connect (Spirc)** para presencia y sincronización entre dispositivos.
+- Fallback automático y resiliente a `yt-dlp` con circuit breaker de 5 minutos y aviso en pantalla cuando un sidecar o servicio no está disponible.
+- Cuenta de YouTube / YouTube Music autenticada por cookies del navegador o `cookies.txt` desde **Menú → Cuentas**, con playlists personales y *Música que te gusta* vía `yt-dlp`.
+- Letras sincronizadas (LRC) con resolución en cascada (archivo local / incrustada / sidecar de Spotify o TIDAL / LRCLIB) y forma de onda en streams remotos.
+- Acceso rápido con lo último escuchado por fuente, Favoritos (Like/Pin en canciones, álbumes, artistas y playlists), paginación de pistas de a 50 ítems y avisos toast de 5 s localizados (ES/EN/PT).
+- Herramienta CLI `tools/pb-inspect` (FlaUI.UIA3) para auditoría visual y de accesibilidad en Windows.
+
+### Cambiado
+- Biblioteca y Buscador unificados con selector de fuente (**Todas**, **Local**, **Spotify**, **TIDAL**, **YouTube**) y secciones por tipo (Canciones, Álbumes, Artistas, Listas), manteniendo el aislamiento por origen.
+- Etiqueta de calidad real en la barra de reproducción según origen y formato del stream (por ejemplo, `TIDAL · 48 kHz · 24-bit · FLAC` o `Spotify · 44.1 kHz · 320 kbps · OGG`).
+- El instalador descarga aparte `pb-tidal.exe` y `pb-spotify.exe` desde los assets del release hacia `{app}\tools\` verificando su SHA-256 fijado, igual que `PowerBay-native-x64.zip` y `yt-dlp.exe`.
+
 ## [0.2.2] - 2026-12-09
 
 ### Añadido
@@ -55,7 +72,8 @@ Primera versión pública.
 - Teclas multimedia, SMTC, bandeja del sistema y temas Oscuro, AMOLED y Claro con acentos.
 - Instalador en línea (Inno Setup) que descarga librerías nativas, runtime de C++ y .NET 10 y `yt-dlp`; release firmado desde GitHub Actions.
 
-[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.2.2...HEAD
+[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/matiasdante/powerbay/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/matiasdante/powerbay/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/matiasdante/powerbay/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/matiasdante/powerbay/compare/v0.1.1...v0.2.0
