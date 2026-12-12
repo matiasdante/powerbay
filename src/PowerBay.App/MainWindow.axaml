@@ -24,88 +24,116 @@
           </Border.Background>
         </Border>
 
-        <Grid Margin="20,18,20,14" RowDefinitions="*,Auto,Auto,Auto,Auto,Auto">
-          <!-- portada -->
-          <Viewbox Grid.Row="0" Stretch="Uniform">
-            <Grid Width="400" Height="400">
-              <Border CornerRadius="30" ClipToBounds="True" Background="#2A2A2A" BoxShadow="0 14 40 0 #70000000">
-                <Grid>
-                  <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="120" Foreground="#44FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
-                             IsVisible="{Binding Cover, Converter={x:Static ObjectConverters.IsNull}}" />
-                  <Image Source="{Binding Cover}" Stretch="UniformToFill" />
-                </Grid>
-              </Border>
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12">
-                <Button Classes="over" Classes.on="{Binding Liked}" Content="{Binding LikeGlyph}" Command="{Binding LikeCommand}" ToolTip.Tip="Me gusta" AutomationProperties.Name="Me gusta" />
-                <Button Classes="over" Classes.on="{Binding Disliked}" Content="{Binding DislikeGlyph}" Command="{Binding DislikeCommand}" ToolTip.Tip="No me gusta" AutomationProperties.Name="No me gusta" />
-              </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12">
-                <Button Classes="over" Content="&#xE734;" Command="{Binding AddBookmarkCommand}" ToolTip.Tip="Marcar esta posición" AutomationProperties.Name="Marcar esta posición" />
-                <Button Classes="over" Content="&#xE8FD;" Command="{Binding ToggleQueueCommand}" ToolTip.Tip="Cola" AutomationProperties.Name="Cola" />
-              </StackPanel>
-            </Grid>
+        <Grid Name="PlayerGrid" Margin="24,18,24,14" RowDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
+          <!-- portada limpia (sin botones encimados) -->
+          <Viewbox Name="CoverFrame" Grid.Row="0" Stretch="Uniform" MaxWidth="340" MaxHeight="340" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Width="340" Height="340" CornerRadius="20" ClipToBounds="True" Background="#242424" BorderBrush="#1AFFFFFF" BorderThickness="1" BoxShadow="0 16 42 0 #78000000">
+              <Grid>
+                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="110" Foreground="#44FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsVisible="{Binding Cover, Converter={x:Static ObjectConverters.IsNull}}" />
+                <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
           </Viewbox>
 
-          <!-- título y artista -->
-          <StackPanel Grid.Row="1" Spacing="8" Margin="0,18,0,0">
-            <Border Background="#40808080" CornerRadius="22" Padding="16,8" HorizontalAlignment="Left">
-              <TextBlock Text="{Binding NowTitle}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" MaxWidth="360" />
-            </Border>
-            <Border Background="#40808080" CornerRadius="22" Padding="16,6" HorizontalAlignment="Left" IsVisible="{Binding NowArtist.Length}">
-              <TextBlock Text="{Binding NowArtist}" FontSize="17" FontWeight="Bold" Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis" MaxWidth="360" />
-            </Border>
+          <!-- título, artista y álbum clicables (sin cápsulas grises) + valoración -->
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,14,0,0">
+            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+              <TextBlock Text="{Binding NowTitle}" FontSize="20" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NowTitle}" />
+              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4" Margin="0,1,0,0">
+                <Button Grid.Column="0" Classes="meta-link" Command="{Binding OpenNowArtistCommand}" IsVisible="{Binding HasNowArtist}" MaxWidth="170"
+                        ToolTip.Tip="{Binding NowArtistTip}" AutomationProperties.Name="{Binding NowArtistTip}">
+                  <TextBlock Text="{Binding NowArtist}" TextTrimming="CharacterEllipsis" />
+                </Button>
+                <TextBlock Grid.Column="1" Text="·" Foreground="#59FFFFFF" VerticalAlignment="Center" IsVisible="{Binding HasNowArtistAndAlbum}" />
+                <Button Grid.Column="2" Classes="meta-link" Command="{Binding OpenNowAlbumCommand}" IsVisible="{Binding HasNowAlbum}"
+                        ToolTip.Tip="{Binding NowAlbumTip}" AutomationProperties.Name="{Binding NowAlbumTip}">
+                  <TextBlock Text="{Binding NowAlbum}" TextTrimming="CharacterEllipsis" />
+                </Button>
+              </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Classes="pghost like" Classes.on="{Binding Liked}" Content="{Binding LikeGlyph}" Command="{Binding LikeCommand}" ToolTip.Tip="Me gusta" AutomationProperties.Name="Me gusta" />
+              <Button Classes="pghost" Classes.on="{Binding Disliked}" Content="{Binding DislikeGlyph}" Command="{Binding DislikeCommand}" ToolTip.Tip="No me gusta" AutomationProperties.Name="No me gusta" />
+            </StackPanel>
+          </Grid>
+
+          <!-- forma de onda dedicada (clicable/arrastrable con tooltip flotante de tiempo) + tiempos debajo -->
+          <StackPanel Grid.Row="2" Name="WaveSection" Spacing="4" Margin="0,14,0,0">
+            <Grid ClipToBounds="False">
+              <local:WaveformControl Name="Wave" Peaks="{Binding Waveform}" Progress="{Binding Progress}" Height="52" />
+              <Border Name="WaveTooltip" IsVisible="False" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
+                      Margin="0,-30,0,0" ZIndex="20" Background="#F0111111" BorderBrush="#2CFFFFFF" BorderThickness="1"
+                      CornerRadius="7" Padding="8,3" BoxShadow="0 4 14 0 #80000000">
+                <TextBlock Name="WaveTooltipText" Text="0:00" FontSize="11.5" FontWeight="SemiBold" Foreground="White" FontFeatures="+tnum" />
+              </Border>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" Margin="2,0">
+              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="12" FontWeight="SemiBold" Foreground="#B0FFFFFF" FontFeatures="+tnum" />
+              <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12" FontWeight="SemiBold" Foreground="#B0FFFFFF" FontFeatures="+tnum" HorizontalAlignment="Right" />
+            </Grid>
           </StackPanel>
 
-          <!-- visualizador / letras a la izquierda; repetir y aleatorio a la derecha -->
-          <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="0,16,0,0" ColumnSpacing="8">
-            <Button Grid.Column="0" Classes="chip" Content="&#xE9D9;" Command="{Binding OpenVisualizerCommand}" ToolTip.Tip="Visualizador" AutomationProperties.Name="Visualizador" />
-            <Button Grid.Column="1" Classes="chip" Content="&#xE8F2;" Command="{Binding OpenLyricsCommand}" ToolTip.Tip="Letras y marcadores" AutomationProperties.Name="Letras y marcadores" />
-            <Button Grid.Column="2" Name="SleepButton" Classes="chip" Classes.on="{Binding SleepActive}" ToolTip.Tip="Temporizador de sueño" AutomationProperties.Name="Temporizador de sueño">
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="12,0">
-                <TextBlock Text="&#xE916;" FontFamily="{StaticResource Glyphs}" FontSize="22" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding SleepText}" FontFamily="Inter" FontSize="15" FontWeight="Bold" FontFeatures="+tnum" VerticalAlignment="Center" IsVisible="{Binding SleepText.Length}" />
+          <!-- transporte armónico separado de la onda -->
+          <StackPanel Grid.Row="3" Name="Transport" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,10,0,0">
+            <Button Classes="pghost" Classes.on="{Binding Shuffle}" Content="&#xE8B1;" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="{Binding ShuffleTip}" AutomationProperties.Name="{Binding ShuffleTip}" />
+            <Button Classes="pghost" Command="{Binding SeekByCommand}" CommandParameter="-10" ToolTip.Tip="−10 s" AutomationProperties.Name="−10 s">
+              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeJoin="Round" Data="M11,6 L5,12 L11,18 Z M19,6 L13,12 L19,18 Z" /></Canvas></Viewbox>
+            </Button>
+            <Button Classes="transport-mid" Command="{Binding PreviousCommand}" ToolTip.Tip="Anterior" AutomationProperties.Name="Anterior">
+              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Data="M5.5,6 h2.4 v12 h-2.4 z M9.5,12 L19,5.5 v13 z" /></Canvas></Viewbox>
+            </Button>
+            <Button Classes="transport-primary" Command="{Binding PlayPauseCommand}" ToolTip.Tip="{Binding PlayPauseTip}" AutomationProperties.Name="{Binding PlayPauseTip}">
+              <Panel>
+                <Viewbox Width="22" Height="22" Margin="2,0,0,0" IsVisible="{Binding !IsPlaying}">
+                  <Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Data="M6.5,4.5 L20,12 L6.5,19.5 Z" /></Canvas>
+                </Viewbox>
+                <Viewbox Width="22" Height="22" IsVisible="{Binding IsPlaying}">
+                  <Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Data="M6,5 h4.2 v14 h-4.2 Z M13.8,5 h4.2 v14 h-4.2 Z" /></Canvas>
+                </Viewbox>
+              </Panel>
+            </Button>
+            <Button Classes="transport-mid" Command="{Binding NextCommand}" ToolTip.Tip="Siguiente" AutomationProperties.Name="Siguiente">
+              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Data="M16.1,6 h2.4 v12 h-2.4 z M14.5,12 L5,5.5 v13 z" /></Canvas></Viewbox>
+            </Button>
+            <Button Classes="pghost" Command="{Binding SeekByCommand}" CommandParameter="10" ToolTip.Tip="+10 s" AutomationProperties.Name="+10 s">
+              <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeJoin="Round" Data="M5,6 L11,12 L5,18 Z M13,6 L19,12 L13,18 Z" /></Canvas></Viewbox>
+            </Button>
+            <Button Classes="pghost" Classes.on="{Binding RepeatOn}" Content="{Binding RepeatGlyph}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="{Binding RepeatTip}" AutomationProperties.Name="{Binding RepeatTip}" />
+          </StackPanel>
+
+          <!-- utilidades unificadas: visualizador, letras, marcador y temporizador de sueño -->
+          <StackPanel Grid.Row="4" Name="UtilBar" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,12,0,0">
+            <Button Classes="putil" Classes.on="{Binding ShowVisualizer}" Content="&#xE9D9;" Command="{Binding OpenVisualizerCommand}" ToolTip.Tip="Visualizador" AutomationProperties.Name="Visualizador" />
+            <Button Classes="putil" Classes.on="{Binding ShowLyrics}" Content="&#xE8F2;" Command="{Binding OpenLyricsCommand}" ToolTip.Tip="Letras y marcadores" AutomationProperties.Name="Letras y marcadores" />
+            <Button Classes="putil" Content="&#xE734;" Command="{Binding AddBookmarkCommand}" ToolTip.Tip="Marcar esta posición" AutomationProperties.Name="Marcar esta posición" />
+            <Button Name="SleepButton" Classes="putil" Classes.on="{Binding SleepActive}" ToolTip.Tip="Temporizador de sueño" AutomationProperties.Name="Temporizador de sueño">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="&#xE916;" FontFamily="{StaticResource Glyphs}" FontSize="16" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SleepText}" FontFamily="Inter" FontSize="12.5" FontWeight="Bold" FontFeatures="+tnum" VerticalAlignment="Center" IsVisible="{Binding SleepText.Length}" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="4" Classes="chip" Classes.on="{Binding RepeatOn}" Content="{Binding RepeatGlyph}" Command="{Binding CycleRepeatCommand}" ToolTip.Tip="Repetir" AutomationProperties.Name="Repetir" />
-            <Button Grid.Column="5" Classes="chip" Classes.on="{Binding Shuffle}" Content="&#xE8B1;" Command="{Binding ToggleShuffleCommand}" ToolTip.Tip="Aleatorio" AutomationProperties.Name="Aleatorio" />
-          </Grid>
-
-          <!-- forma de onda (también es la barra de búsqueda) con el transporte encima; con poco alto se compacta (MainWindow.UpdatePlayerDensity) -->
-          <Grid Grid.Row="3" Name="WaveBlock" Height="168" Margin="0,6,0,0">
-            <local:WaveformControl Name="Wave" Peaks="{Binding Waveform}" Progress="{Binding Progress}" Height="120" VerticalAlignment="Center" />
-            <StackPanel Name="Transport" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6" IsHitTestVisible="True">
-              <Button Classes="transport small" Width="58" Height="58" CornerRadius="29" Command="{Binding SeekByCommand}" CommandParameter="-10" ToolTip.Tip="−10 s" AutomationProperties.Name="−10 s" VerticalAlignment="Center" >
-                <Viewbox Width="26" Height="26"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2.4" StrokeJoin="Round" Data="M8,6 L3,12 L8,18 Z M14,6 L9,12 L14,18 Z M20,6 L15,12 L20,18 Z" /></Canvas></Viewbox>
-              </Button>
-              <Button Classes="transport" Width="76" Height="76" CornerRadius="38" Command="{Binding PreviousCommand}" ToolTip.Tip="Anterior" AutomationProperties.Name="Anterior" VerticalAlignment="Center" >
-                <Viewbox Width="34" Height="34"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2.4" StrokeJoin="Round" Data="M11,5.5 L3,12 L11,18.5 Z M21,5.5 L13,12 L21,18.5 Z" /></Canvas></Viewbox>
-              </Button>
-              <Button Classes="transport" Width="98" Height="98" CornerRadius="49" Content="{Binding PlayGlyph}" FontSize="38" Command="{Binding PlayPauseCommand}" ToolTip.Tip="Reproducir / pausa" AutomationProperties.Name="Reproducir / pausa" VerticalAlignment="Center" />
-              <Button Classes="transport" Width="76" Height="76" CornerRadius="38" Command="{Binding NextCommand}" ToolTip.Tip="Siguiente" AutomationProperties.Name="Siguiente" VerticalAlignment="Center" >
-                <Viewbox Width="34" Height="34"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2.4" StrokeJoin="Round" Data="M3,5.5 L11,12 L3,18.5 Z M13,5.5 L21,12 L13,18.5 Z" /></Canvas></Viewbox>
-              </Button>
-              <Button Classes="transport small" Width="58" Height="58" CornerRadius="29" Command="{Binding SeekByCommand}" CommandParameter="10" ToolTip.Tip="+10 s" AutomationProperties.Name="+10 s" VerticalAlignment="Center" >
-                <Viewbox Width="26" Height="26"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2.4" StrokeJoin="Round" Data="M4,6 L9,12 L4,18 Z M10,6 L15,12 L10,18 Z M16,6 L21,12 L16,18 Z" /></Canvas></Viewbox>
-              </Button>
-            </StackPanel>
-            <Border Background="#F2000000" CornerRadius="20" Padding="14,6" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False">
-              <TextBlock Text="{Binding PositionText}" FontSize="18" FontWeight="Bold" FontFeatures="+tnum" />
-            </Border>
-            <Border Background="#F2000000" CornerRadius="20" Padding="14,6" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">
-              <TextBlock Text="{Binding DurationText}" FontSize="18" FontWeight="Bold" FontFeatures="+tnum" />
-            </Border>
-          </Grid>
-
-          <!-- calidad real del archivo -->
-          <Border Grid.Row="4" Background="#40606060" CornerRadius="14" Padding="14,4" HorizontalAlignment="Center" Margin="0,10,0,0" IsVisible="{Binding NowFormat.Length}">
-            <TextBlock Text="{Binding NowFormat}" FontSize="12" FontWeight="Bold" />
-          </Border>
-
-          <!-- volumen -->
-          <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,8,0,0">
-            <TextBlock Text="&#xE767;" FontFamily="{StaticResource Glyphs}" VerticalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
-            <Slider Minimum="0" Maximum="1" Width="190" Value="{Binding Volume}" VerticalAlignment="Center" />
           </StackPanel>
+
+          <!-- badge de calidad de audio ampliado (formato · bits/kHz · DSP · WASAPI), clicable a Sonido -->
+          <Button Grid.Row="5" Classes="quality-badge" HorizontalAlignment="Center" Margin="0,10,0,0"
+                  Command="{Binding OpenSoundCommand}" IsVisible="{Binding HasNowQuality}"
+                  ToolTip.Tip="{Binding NowQualityTip}" AutomationProperties.Name="{Binding NowQualityTip}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Border Width="6" Height="6" CornerRadius="3" Background="{Binding QualityDotBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding NowFormat}" FontFeatures="+tnum" TextTrimming="CharacterEllipsis" MaxWidth="344" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <!-- volumen: botón silencio clicable + slider fluido + porcentaje + rueda del mouse -->
+          <Grid Grid.Row="6" Name="VolumeRow" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,10,0,0" Background="Transparent">
+            <Button Grid.Column="0" Classes="pghost" Classes.on="{Binding IsMuted}" Content="{Binding VolumeGlyph}"
+                    Command="{Binding ToggleMuteCommand}" ToolTip.Tip="{Binding MuteTip}" AutomationProperties.Name="{Binding MuteTip}" />
+            <Slider Grid.Column="1" Name="VolumeSlider" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding VolumePercentText}" AutomationProperties.Name="{Binding VolumeA11yName}" />
+            <TextBlock Grid.Column="2" Text="{Binding VolumePercentText}" FontSize="12.5" FontWeight="SemiBold" FontFeatures="+tnum"
+                       Foreground="#C4FFFFFF" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
         </Grid>
       </Grid>
     </Border>
@@ -116,15 +144,27 @@
 
         <!-- cabecera común -->
         <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,12">
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding !ShowHome}">
-            <Button Classes="pill text" Command="{Binding GoHomeCommand}" IsVisible="{Binding !ShowMenu}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !ShowHome}">
+              <Button Classes="pill text" Command="{Binding GoHomeCommand}" IsVisible="{Binding !ShowMenu}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Glyphs}" VerticalAlignment="Center" />
+                  <TextBlock Text="Biblioteca" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="pill" Content="&#xE72B;" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Atrás" AutomationProperties.Name="Atrás" />
+            </StackPanel>
+            <Button Grid.Column="1" Name="QueueHeaderButton" Classes="pill text" Classes.on="{Binding ShowQueue}" Height="42" Padding="14,0" Margin="0,0,14,0"
+                    Command="{Binding ToggleQueueCommand}" ToolTip.Tip="{Binding QueueA11yName}" AutomationProperties.Name="{Binding QueueA11yName}" HorizontalAlignment="Right">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Glyphs}" VerticalAlignment="Center" />
-                <TextBlock Text="Biblioteca" VerticalAlignment="Center" />
+                <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Glyphs}" FontSize="16" VerticalAlignment="Center" />
+                <TextBlock Text="Cola" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Border CornerRadius="10" Padding="7,1" MinWidth="22" Background="{DynamicResource PowerBayRaised2}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding QueueCountText}" FontSize="11.5" FontWeight="Bold" FontFeatures="+tnum" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
               </StackPanel>
             </Button>
-            <Button Classes="pill" Content="&#xE72B;" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Atrás" AutomationProperties.Name="Atrás" />
-          </StackPanel>
+          </Grid>
           <!-- WrapPanel: en la Biblioteca, los accesos a Spotify y TIDAL van junto al título y bajan de línea si no entran -->
           <WrapPanel ItemSpacing="10" LineSpacing="10">
             <!-- DockPanel y no StackPanel: el título recibe el ancho que queda y la elipsis funciona -->
@@ -530,7 +570,7 @@
       </Grid>
 
       <!-- toast animado (5 s) para alertas, errores y avisos localizados -->
-      <Border Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Classes="toast" Classes.open="{Binding ToastVisible}"
+      <Border Name="ToastBorder" Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Classes="toast" Classes.open="{Binding ToastVisible}"
               IsVisible="{Binding ToastPresent}" ZIndex="50"
               VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="20,0,20,98" MaxWidth="540"
               Background="{DynamicResource PowerBayBar}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
@@ -567,9 +607,10 @@
       <!-- ===== Cola: columna propia a todo el alto; con poco ancho flota sobre la página (MainWindow.UpdateQueueLayout) ===== -->
       <Border Name="QueuePanel" Grid.Column="1" Grid.RowSpan="2" Width="320" Background="{DynamicResource PowerBayPanel}" IsVisible="{Binding ShowQueue}" Padding="12,16">
         <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="6,0,0,10">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="6,0,0,10">
             <TextBlock Text="Cola" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="pill text" Height="38" Content="Vaciar" Command="{Binding ClearQueueCommand}" ToolTip.Tip="Quita todo menos lo que suena" AutomationProperties.Name="Quita todo menos lo que suena" />
+            <Button Grid.Column="1" Classes="pill text" Height="36" Content="Vaciar" Command="{Binding ClearQueueCommand}" ToolTip.Tip="Quita todo menos lo que suena" AutomationProperties.Name="Quita todo menos lo que suena" />
+            <Button Grid.Column="2" Classes="icon" Width="36" Height="36" CornerRadius="18" FontSize="14" Content="&#xE711;" Command="{Binding ToggleQueueCommand}" ToolTip.Tip="Cerrar cola" AutomationProperties.Name="Cerrar cola" />
           </Grid>
           <ListBox Name="QueueList" ItemsSource="{Binding Queue}" Background="Transparent">
             <ListBox.ItemTemplate>

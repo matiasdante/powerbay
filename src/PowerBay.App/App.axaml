@@ -28,7 +28,7 @@
 
     <!-- Botón de icono plano (glifos Segoe) -->
     <!-- Movimiento: ~100-270 ms, desaceleración; pulsación = escala 0.94 -->
-    <Style Selector="Button.icon, Button.pill, Button.chip, Button.over, Button.tab, Button.transport">
+    <Style Selector="Button.icon, Button.pill, Button.tab, Button.pghost, Button.putil, Button.transport-primary, Button.transport-mid, Button.quality-badge">
       <Setter Property="RenderTransformOrigin" Value="50%,50%" />
       <Setter Property="Transitions">
         <Transitions>
@@ -37,10 +37,10 @@
         </Transitions>
       </Setter>
     </Style>
-    <Style Selector="Button.icon:pressed, Button.pill:pressed, Button.chip:pressed, Button.over:pressed, Button.tab:pressed, Button.transport:pressed">
+    <Style Selector="Button.icon:pressed, Button.pill:pressed, Button.tab:pressed, Button.pghost:pressed, Button.putil:pressed, Button.transport-primary:pressed, Button.transport-mid:pressed, Button.quality-badge:pressed">
       <Setter Property="RenderTransform" Value="scale(0.94)" />
     </Style>
-    <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter, Button.chip /template/ ContentPresenter#PART_ContentPresenter, Button.over /template/ ContentPresenter#PART_ContentPresenter, Button.tab /template/ ContentPresenter#PART_ContentPresenter, Button.transport /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter, Button.tab /template/ ContentPresenter#PART_ContentPresenter, Button.pghost /template/ ContentPresenter#PART_ContentPresenter, Button.putil /template/ ContentPresenter#PART_ContentPresenter, Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter, Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter, Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter, Button.meta-link /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Transitions">
         <Transitions><BrushTransition Property="Background" Duration="0:0:0.14" /></Transitions>
       </Setter>
@@ -75,57 +75,128 @@
     </Style>
     <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="23" /></Style>
     <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="Button.pill.on"><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /></Style>
+    <Style Selector="Button.pill.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
     <Style Selector="Button.pill.text"><Setter Property="FontFamily" Value="Inter" /></Style>
 
-    <!-- Píldora rellena translúcida (sobre la portada difuminada) -->
-    <Style Selector="Button.chip">
+    <!-- Acciones secundarias del reproductor (Like/Dislike, Shuffle/Repeat, ±10 s, Silencio) -->
+    <Style Selector="Button.pghost">
+      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Foreground" Value="#C8FFFFFF" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.pghost /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /></Style>
+    <Style Selector="Button.pghost:pointerover"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.pghost:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#20FFFFFF" /></Style>
+    <Style Selector="Button.pghost.on"><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#38FFFFFF" /></Style>
+    <Style Selector="Button.pghost.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2EFFFFFF" /></Style>
+    <Style Selector="Button.pghost.like.on"><Setter Property="Foreground" Value="#FF8A95" /><Setter Property="BorderBrush" Value="#73E0707A" /></Style>
+    <Style Selector="Button.pghost.like.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#38E0707A" /></Style>
+
+    <!-- Utilidades del reproductor (Visualizador, Letras, Marcador, Temporizador) -->
+    <Style Selector="Button.putil">
+      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Foreground" Value="#C8FFFFFF" />
+      <Setter Property="Background" Value="#16FFFFFF" />
+      <Setter Property="BorderBrush" Value="#18FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.putil /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /><Setter Property="Background" Value="#16FFFFFF" /></Style>
+    <Style Selector="Button.putil:pointerover"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.putil:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#28FFFFFF" /></Style>
+    <Style Selector="Button.putil.on"><Setter Property="Foreground" Value="#0B0B0B" /><Setter Property="BorderBrush" Value="#EBFFFFFF" /></Style>
+    <Style Selector="Button.putil.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#EBFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+    <Style Selector="Button.putil.on:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FFFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+
+    <!-- Botones de transporte: jerarquía armónica separada de la forma de onda -->
+    <Style Selector="Button.transport-primary">
       <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
       <Setter Property="FontSize" Value="22" />
-      <Setter Property="Height" Value="50" />
-      <Setter Property="MinWidth" Value="62" />
+      <Setter Property="Width" Value="56" />
+      <Setter Property="Height" Value="56" />
+      <Setter Property="CornerRadius" Value="28" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="25" />
+      <Setter Property="Foreground" Value="#0B0B0B" />
+      <Setter Property="Background" Value="#FFFFFFFF" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="28" /><Setter Property="Background" Value="#FFFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+    <Style Selector="Button.transport-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FFEBEBEB" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+
+    <Style Selector="Button.transport-mid">
+      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="CornerRadius" Value="21" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="#18FFFFFF" />
+      <Setter Property="BorderBrush" Value="#14FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="21" /><Setter Property="Background" Value="#18FFFFFF" /></Style>
+    <Style Selector="Button.transport-mid:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2EFFFFFF" /></Style>
+
+    <!-- Enlaces interactivos de artista y álbum bajo el título -->
+    <Style Selector="Button.meta-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="Margin" Value="-4,-2" />
+      <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Foreground" Value="#B8FFFFFF" />
-      <Setter Property="Background" Value="#38808080" />
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.meta-link /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="Button.meta-link:pointerover"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.meta-link:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#18FFFFFF" /></Style>
+
+    <!-- Badge de calidad de audio (formato · bits/kHz · DSP · WASAPI), clicable a Sonido -->
+    <Style Selector="Button.quality-badge">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="11,0" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Background" Value="#14FFFFFF" />
+      <Setter Property="BorderBrush" Value="#24FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="#DCFFFFFF" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.chip /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="25" /><Setter Property="Background" Value="#38808080" /></Style>
-    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#55909090" /></Style>
-    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#66FFFFFF" /></Style>
-    <Style Selector="Button.chip.on"><Setter Property="Foreground" Value="White" /></Style>
-
-    <!-- Círculo sobre la portada -->
-    <Style Selector="Button.over">
-      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
-      <Setter Property="FontSize" Value="20" />
-      <Setter Property="Width" Value="52" />
-      <Setter Property="Height" Value="52" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="26" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.over /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="26" /><Setter Property="Background" Value="#99000000" /></Style>
-    <Style Selector="Button.over:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#B0404040" /></Style>
-
-    <Style Selector="Button.over.on"><Setter Property="Foreground" Value="Black" /></Style>
-    <Style Selector="Button.over.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#F2FFFFFF" /><Setter Property="BorderBrush" Value="#E6101010" /><Setter Property="BorderThickness" Value="2" /><Setter Property="Foreground" Value="Black" /></Style>
-    <Style Selector="Button.over.on:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.over.on:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FFFFFFFF" /><Setter Property="Foreground" Value="Black" /></Style>
-
-    <!-- Botones de transporte: círculos negros -->
-    <Style Selector="Button.transport">
-      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.transport /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#F2000000" /></Style>
-    <Style Selector="Button.transport:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FF222222" /></Style>
-    <Style Selector="Button.transport.small"><Setter Property="Opacity" Value="0.55" /></Style>
-    <Style Selector="Button.transport.small:pointerover"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="14" /><Setter Property="Background" Value="#14FFFFFF" /></Style>
+    <Style Selector="Button.quality-badge:pointerover"><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#42FFFFFF" /></Style>
+    <Style Selector="Button.quality-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#24FFFFFF" /></Style>
 
     <!-- Pestañas de la barra flotante -->
     <Style Selector="Button.tab">
@@ -227,7 +298,7 @@
     <Style Selector="Button.favbtn:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
 
     <!-- Focus visible de alto contraste para navegación por teclado (Vercel / WCAG) -->
-    <Style Selector="Button:focus-visible, ToggleButton:focus-visible, ComboBox:focus-visible, TextBox:focus-visible, ListBoxItem:focus-visible">
+    <Style Selector="Button:focus-visible, ToggleButton:focus-visible, ComboBox:focus-visible, TextBox:focus-visible, ListBoxItem:focus-visible, Slider:focus-visible, CheckBox:focus-visible, RadioButton:focus-visible">
       <Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" />
       <Setter Property="BorderThickness" Value="2" />
     </Style>

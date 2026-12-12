@@ -41,7 +41,14 @@ public partial class MainWindow : Window
         // El seek se aplica al soltar, no mientras se arrastra (el valor sigue a la posición real si no).
         Wave.Scrub += f => { Vm.Seeking = true; Vm.PositionMs = f * Vm.DurationMs; Vm.PositionText = TrackItem.Fmt(TimeSpan.FromMilliseconds(Vm.PositionMs)); };
         Wave.Commit += f => { Vm.SeekTo(f * Vm.DurationMs); Vm.Seeking = false; };
+        Wave.ScrubCancelled += () => { Vm.Seeking = false; };
+        Wave.HoverChanged += OnWaveHover;
         Wave.Nudge += sec => Vm.SeekByCommand.Execute(sec.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        VolumeRow.PointerWheelChanged += OnVolumeWheel;
+        ToastBorder.PointerEntered += (_, _) => Vm.SetToastHold(true);
+        ToastBorder.PointerExited += (_, _) => Vm.SetToastHold(false);
+        ToastBorder.GotFocus += (_, _) => Vm.SetToastHold(true);
+        ToastBorder.LostFocus += (_, _) => Vm.SetToastHold(false);
         AddFolderButton2.Click += OnAddFolder;
         HomeList.Tapped += (_, e) => { if ((e.Source as Control)?.DataContext is Category c) Vm.OpenSectionCommand.Execute(c); };
         MenuList.Tapped += (_, e) => { if ((e.Source as Control)?.DataContext is Category c) Vm.OpenSectionCommand.Execute(c); };
@@ -67,16 +74,40 @@ public partial class MainWindow : Window
         QueuePanel.BoxShadow = overlay ? Avalonia.Media.BoxShadows.Parse("-12 0 40 0 #80000000") : default;
     }
 
-    // Por debajo de este alto de cliente, la forma de onda y el transporte se compactan para dejarle lugar a la portada.
-    private const double CompactPlayerHeight = 720;
+    private void OnWaveHover(double? frac, double x, double width)
+    {
+        if (frac is not { } f || width <= 0 || Vm.DurationMs <= 1)
+        {
+            WaveTooltip.IsVisible = false;
+            return;
+        }
+        WaveTooltipText.Text = TrackItem.Fmt(TimeSpan.FromMilliseconds(f * Vm.DurationMs));
+        WaveTooltip.IsVisible = true;
+        var tipW = WaveTooltip.Bounds.Width > 0 ? WaveTooltip.Bounds.Width : 48;
+        var clampedLeft = Math.Clamp(x - tipW / 2, 0, Math.Max(0, width - tipW));
+        WaveTooltip.RenderTransform = new Avalonia.Media.TranslateTransform(clampedLeft, 0);
+    }
+
+    private void OnVolumeWheel(object? sender, PointerWheelEventArgs e)
+    {
+        var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 0.01 : 0.05;
+        Vm.AdjustVolume(e.Delta.Y > 0 ? step : -step);
+        e.Handled = true;
+    }
+
+    // Por debajo de este alto de cliente, el reproductor se compacta para dejarle lugar a la portada sin solapar controles.
+    private const double CompactPlayerHeight = 700;
 
     private void UpdatePlayerDensity()
     {
         var compact = ClientSize.Height < CompactPlayerHeight;
-        WaveBlock.Height = compact ? 120 : 168;
-        Wave.Height = compact ? 84 : 120;
-        // escala visual alrededor del centro: los botones siguen centrados sobre la onda y el clic respeta la escala
-        Transport.RenderTransform = compact ? new Avalonia.Media.ScaleTransform(0.74, 0.74) : null;
+        PlayerGrid.Margin = compact ? new Avalonia.Thickness(20, 12, 20, 10) : new Avalonia.Thickness(24, 18, 24, 14);
+        CoverFrame.MaxWidth = compact ? 220 : 340;
+        CoverFrame.MaxHeight = compact ? 220 : 340;
+        Wave.Height = compact ? 38 : 52;
+        WaveSection.Margin = compact ? new Avalonia.Thickness(0, 8, 0, 0) : new Avalonia.Thickness(0, 14, 0, 0);
+        Transport.Margin = compact ? new Avalonia.Thickness(0, 6, 0, 0) : new Avalonia.Thickness(0, 10, 0, 0);
+        UtilBar.Margin = compact ? new Avalonia.Thickness(0, 8, 0, 0) : new Avalonia.Thickness(0, 12, 0, 0);
     }
 
     // El tamaño de diseño (1240×780) no entra en pantallas chicas o con escalado alto (p. ej. 1080p al 150 %):
