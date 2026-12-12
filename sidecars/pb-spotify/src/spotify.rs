@@ -28,8 +28,8 @@ const ACCOUNTS_TOKEN: &str = "https://accounts.spotify.com/api/token";
 const WEB_API: &str = "https://api.spotify.com/v1";
 const PATHFINDER_V2: &str = "https://api-partner.spotify.com/pathfinder/v2/query";
 const SEARCH_DESKTOP_HASH: &str = "75bbf6bfcfdf85b8fc828417bfad92b7cd66bf7f556d85670f4da8292373ebec";
-const SCOPES: &str = "streaming user-read-private playlist-read-private playlist-read-collaborative user-library-read";
-const WEB_SCOPES: &str = "user-read-private playlist-read-private playlist-read-collaborative user-library-read";
+const SCOPES: &str = "streaming user-read-private playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read";
+const WEB_SCOPES: &str = "user-read-private playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read";
 const WEB_REDIRECT_PORT: u16 = 8989;
 const OGG_SPOTIFY_HEADER_LEN: usize = 0xa7;
 
@@ -607,6 +607,88 @@ impl SpotifyBackend {
             return Ok(body);
         }
         Err("Spotify limitó las peticiones (429).".into())
+    }
+
+    async fn web_post(&self, sess: &SpotifySession, path: &str, payload: &Value) -> Result<Value, String> {
+        let url = format!("{WEB_API}{path}");
+        let bearer = sess
+            .web_access_token
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .unwrap_or(&sess.access_token);
+        let res = self
+            .http
+            .post(&url)
+            .bearer_auth(bearer)
+            .json(payload)
+            .send()
+            .await
+            .map_err(|e| format!("Error de red con Spotify: {e}"))?;
+        let status = res.status();
+        let text = res.text().await.map_err(|e| format!("Respuesta inválida de Spotify: {e}"))?;
+        let body: Value = serde_json::from_str(&text)
+            .unwrap_or_else(|_| serde_json::json!({ "error": text }));
+        if !status.is_success() {
+            if status.as_u16() == 403 {
+                return Err("Spotify requiere reconectar tu cuenta en Menú ▸ Cuentas para otorgar permisos de creación de listas.".into());
+            }
+            if status.as_u16() == 429 {
+                return Err("Spotify limitó las peticiones compartidas (429). Cargá tu Client ID personal en Cuentas ▸ Spotify.".into());
+            }
+            return Err(extract_error(&body, status.as_u16()));
+        }
+        Ok(body)
+    }
+
+    pub async fn create_playlist(&self, name: &str, description: Option<&str>, public: bool) -> Result<PlaylistDto, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("El nombre de la lista no puede estar vacío.".into());
+        }
+        let sess = self.with_web_session().await?;
+        let payload = serde_json::json!({
+            "name": name,
+            "description": description.unwrap_or(""),
+            "public": public
+        });
+        let val = self.web_post(&sess, "/me/playlists", &payload).await?;
+        let id = val
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "Spotify no devolvió el ID de la lista creada.".to_string())?
+            .to_string();
+        let returned_name = val
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(name)
+            .to_string();
+        Ok(PlaylistDto {
+            id,
+            name: returned_name,
+            owner: Some(sess.user),
+            track_count: 0,
+            cover_url: None,
+        })
+    }
+
+    pub async fn add_tracks_to_playlist(&self, id: &str, track_ids: &[String]) -> Result<(), String> {
+        if track_ids.is_empty() {
+            return Ok(());
+        }
+        let sess = self.with_web_session().await?;
+        let uris: Vec<String> = track_ids
+            .iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| if s.starts_with("spotify:track:") { s.clone() } else { format!("spotify:track:{s}") })
+            .collect();
+        if uris.is_empty() {
+            return Ok(());
+        }
+        for chunk in uris.chunks(100) {
+            let payload = serde_json::json!({ "uris": chunk });
+            let _ = self.web_post(&sess, &format!("/playlists/{id}/tracks"), &payload).await?;
+        }
+        Ok(())
     }
 
     async fn with_web_session(&self) -> Result<SpotifySession, String> {

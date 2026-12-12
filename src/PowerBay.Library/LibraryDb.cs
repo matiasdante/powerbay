@@ -39,12 +39,43 @@ public sealed class LibraryDb
         using var c = Connect();
         using var v = c.CreateCommand();
         v.CommandText = "PRAGMA user_version";
-        if (Convert.ToInt32(v.ExecuteScalar()) >= 1) return;
-        using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("schema.sql")
-                      ?? throw new InvalidOperationException("schema.sql no está embebido");
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = new StreamReader(s).ReadToEnd();
-        cmd.ExecuteNonQuery();
+        var ver = Convert.ToInt32(v.ExecuteScalar());
+        if (ver < 1)
+        {
+            using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("schema.sql")
+                          ?? throw new InvalidOperationException("schema.sql no está embebido");
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = new StreamReader(s).ReadToEnd();
+            cmd.ExecuteNonQuery();
+            return;
+        }
+        if (ver < 2)
+        {
+            using var tx = c.BeginTransaction();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    ALTER TABLE playlists ADD COLUMN kind TEXT NOT NULL DEFAULT 'local';
+                    CREATE TABLE IF NOT EXISTS playlist_remote_items (
+                      playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+                      position    INTEGER NOT NULL,
+                      service     TEXT NOT NULL,
+                      remote_id   TEXT NOT NULL,
+                      title       TEXT NOT NULL,
+                      artist      TEXT NOT NULL DEFAULT '',
+                      album       TEXT,
+                      duration_ms INTEGER NOT NULL DEFAULT 0,
+                      isrc        TEXT,
+                      cover_url   TEXT,
+                      PRIMARY KEY (playlist_id, position)
+                    );
+                    PRAGMA user_version = 2;
+                    """;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
     }
 
     // ---- helpers ----

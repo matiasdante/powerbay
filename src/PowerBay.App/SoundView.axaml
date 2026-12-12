@@ -6,13 +6,15 @@
              x:DataType="local:SoundViewModel">
   <Grid>
   <ScrollViewer>
-    <StackPanel Spacing="22" Margin="0,0,16,24" MaxWidth="900" HorizontalAlignment="Left">
+    <StackPanel Spacing="22" Margin="0,0,16,24" MaxWidth="900" HorizontalAlignment="Stretch">
 
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <ToggleButton Classes="pillchk" Content="Ecualizador" IsChecked="{Binding TabEq}" />
-        <ToggleButton Classes="pillchk" Content="Knobs" IsChecked="{Binding TabKnobs}" />
-        <ToggleButton Classes="pillchk" Content="Reverb" IsChecked="{Binding TabReverb}" />
-      </StackPanel>
+      <Border CornerRadius="22" Background="{DynamicResource PowerBayPanel}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1" Padding="4" HorizontalAlignment="Stretch">
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+          <ToggleButton Grid.Column="0" Classes="soundtab" Content="Ecualizador" IsChecked="{Binding TabEq}" />
+          <ToggleButton Grid.Column="1" Classes="soundtab" Content="Knobs" IsChecked="{Binding TabKnobs}" />
+          <ToggleButton Grid.Column="2" Classes="soundtab" Content="Reverb" IsChecked="{Binding TabReverb}" />
+        </Grid>
+      </Border>
 
       <StackPanel Spacing="22" IsVisible="{Binding TabEq}">
 
@@ -31,27 +33,41 @@
           <Button Grid.Column="2" Classes="pill text" Height="46" Content="Eliminar" Command="{Binding DeletePresetCommand}" IsEnabled="{Binding CanDelete}" />
         </Grid>
 
-        <!-- 10 bandas (preset gráfico) -->
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding IsGraphic}">
-          <Border Grid.Column="0" Background="{DynamicResource PowerBayPanel}" CornerRadius="30" Padding="4,8,4,10" Width="82">
+        <!-- Bandas gráficas compactas (3..20) + controles verticales +/- -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding IsGraphic}">
+          <Border Grid.Column="0" Background="{DynamicResource PowerBayPanel}" CornerRadius="24" Padding="4,8,4,10" Width="68">
             <StackPanel>
-              <local:EqFader Colored="False" Minimum="-20" Maximum="10" Value="{Binding Preamp}" Height="290" />
-              <TextBlock Text="Preamp" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
-              <TextBlock Text="{Binding Preamp, StringFormat={}{0:0.0}}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
+              <local:EqFader Colored="False" Minimum="-20" Maximum="10" Value="{Binding Preamp}" Height="310" />
+              <TextBlock Text="Preamp" FontSize="12.5" FontWeight="Bold" HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding Preamp, StringFormat={}{0:0.0}}" FontSize="12" FontWeight="SemiBold" FontFeatures="+tnum" HorizontalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
             </StackPanel>
           </Border>
-          <ItemsControl Grid.Column="1" ItemsSource="{Binding Graphic}">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl Grid.Column="1" ItemsSource="{Binding Graphic}" HorizontalAlignment="Stretch">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="1" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:BandVm">
                 <StackPanel Margin="0,8,0,10">
-                  <local:EqFader Minimum="-15" Maximum="15" Value="{Binding Gain}" Dimmed="{Binding Dim}" Height="290" />
-                  <TextBlock Text="{Binding Label}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
-                  <TextBlock Text="{Binding Gain, StringFormat={}{0:0.0}}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
+                  <local:EqFader Minimum="-15" Maximum="15" Value="{Binding Gain}" Dimmed="{Binding Dim}" Height="310" />
+                  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Height="18" Margin="1,0">
+                    <TextBlock Text="{Binding Label}" FontSize="12.5" FontWeight="Bold" FontFeatures="+tnum" HorizontalAlignment="Center" />
+                  </Viewbox>
+                  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Height="16" Margin="1,0">
+                    <TextBlock Text="{Binding Gain, StringFormat={}{0:0.0}}" FontSize="12" FontWeight="SemiBold" FontFeatures="+tnum" HorizontalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
+                  </Viewbox>
                 </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <StackPanel Grid.Column="2" Spacing="10" VerticalAlignment="Center" Margin="2,0,0,16">
+            <Button Classes="eqstep" Content="+" Command="{Binding AddGraphicBandCommand}" IsEnabled="{Binding CanAddGraphicBand}"
+                    ToolTip.Tip="Agregar banda (máx. 20)" AutomationProperties.Name="Agregar banda" />
+            <Button Classes="eqstep" Content="−" Command="{Binding RemoveGraphicBandCommand}" IsEnabled="{Binding CanRemoveGraphicBand}"
+                    ToolTip.Tip="Quitar banda (mín. 3)" AutomationProperties.Name="Quitar banda" />
+          </StackPanel>
         </Grid>
 
         <local:EqCurve Db="{Binding CurveDb}" Dimmed="{Binding !EqEnabled}" Height="130" />
@@ -64,8 +80,8 @@
             <Slider Grid.Column="1" Minimum="-20" Maximum="10" Value="{Binding Preamp}" />
             <TextBlock Grid.Column="2" Text="{Binding Preamp, StringFormat={}{0:0.0} dB}" VerticalAlignment="Center" Foreground="{DynamicResource PowerBayText2}" />
           </Grid>
-          <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="6" Padding="10">
-            <TextBlock Text="{Binding ParametricText}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" Foreground="#C5CBD6" />
+          <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="10" Padding="12">
+            <TextBlock Text="{Binding ParametricText}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" Foreground="{DynamicResource PowerBayText2}" />
           </Border>
         </StackPanel>
 
@@ -138,7 +154,7 @@
         <CheckBox Content="Seguir la tasa de muestreo del archivo (solo en exclusivo)" IsChecked="{Binding FollowRate}" IsEnabled="{Binding Exclusive}" />
         <CheckBox Content="Dither al convertir a 16/24 bit cuando la señal se procesa" IsChecked="{Binding Dither}" />
         <TextBlock Text="{Binding OutputInfo}" Foreground="{DynamicResource PowerBayText2}" />
-        <TextBlock Text="{Binding OutputMessage}" Foreground="#E0A030" TextWrapping="Wrap" IsVisible="{Binding OutputMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Text="{Binding OutputMessage}" Foreground="{DynamicResource PowerBayWarning}" TextWrapping="Wrap" IsVisible="{Binding OutputMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <TextBlock Text="Sin EQ, tono ni volumen (y sin ReplayGain) la salida es idéntica a la del archivo en 16/24/32 bit." FontSize="11" Foreground="{DynamicResource PowerBayText3}" TextWrapping="Wrap" />
       </StackPanel>
       </StackPanel>
@@ -191,41 +207,5 @@
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
-
-  <!-- hoja de presets -->
-  <Border IsVisible="{Binding SheetOpen}" Background="#CC000000" Padding="0,8,16,8">
-    <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="28" Padding="14" MaxWidth="640" HorizontalAlignment="Left">
-      <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-          <TextBox Classes="pillbox" Text="{Binding SearchText}" PlaceholderText="{Binding CatalogSize, StringFormat='Buscar preset o auricular ({0:N0} en AutoEq)…'}" />
-          <Button Grid.Column="1" Classes="pill text" Height="46" Content="Cerrar" Command="{Binding CloseSheetCommand}" />
-        </Grid>
-        <WrapPanel Grid.Row="1" ItemSpacing="8" LineSpacing="8">
-          <ToggleButton Classes="pillchk" Content="Míos" IsChecked="{Binding FilterUser}" />
-          <ToggleButton Classes="pillchk" Content="Incluidos" IsChecked="{Binding FilterBuiltin}" />
-          <ToggleButton Classes="pillchk" Content="AutoEq" IsChecked="{Binding FilterAutoEq}" />
-          <ToggleButton Classes="pillchk" Content="Gráfico" IsChecked="{Binding FilterGraphic}" />
-          <ToggleButton Classes="pillchk" Content="Paramétrico" IsChecked="{Binding FilterParametric}" />
-          <Button Classes="pill text" Height="40" Content="Limpiar filtros" Command="{Binding ResetFiltersCommand}" />
-        </WrapPanel>
-        <TextBlock Grid.Row="2" Text="{Binding SearchInfo}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding SearchInfo.Length}" />
-        <ListBox Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding PickedRow}" Background="Transparent" MaxHeight="520">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:PresetRow">
-              <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="14" MinHeight="46">
-                <TextBlock Grid.ColumnSpan="3" Text="{Binding Title}" IsVisible="{Binding IsHeader}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PowerBayText2}" Margin="4,10,0,0" />
-                <local:EqCurve Compact="True" Width="120" Height="40" Db="{Binding Thumb}" IsVisible="{Binding IsItem}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" IsVisible="{Binding IsItem}" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding HasSubtitle}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="&#xE73E;" FontFamily="{StaticResource Glyphs}" FontSize="18" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
-              </Grid>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </Grid>
-    </Border>
-  </Border>
   </Grid>
 </UserControl>

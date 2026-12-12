@@ -58,6 +58,22 @@ internal sealed class SidecarApiClient(ISidecarTransport transport, string servi
         return res;
     }
 
+    public async Task<RemoteList> CreatePlaylistAsync(string name, CancellationToken ct)
+    {
+        using var doc = await PostJsonAsync("/library/playlists", new { name = name.Trim(), @public = false }, ct);
+        var r = doc.RootElement;
+        var id = Str(r, "id") ?? throw new ServiceException("El servicio no devolvió el ID de la lista creada.");
+        var returnedName = Str(r, "name") ?? name.Trim();
+        var count = Int(r, "trackCount") ?? Int(r, "count") ?? 0;
+        return new RemoteList(id, returnedName, count, Str(r, "coverUrl"));
+    }
+
+    public async Task AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> trackIds, CancellationToken ct)
+    {
+        if (trackIds.Count == 0) return;
+        using var _ = await PostJsonAsync($"/playlists/{Uri.EscapeDataString(playlistId)}/tracks", new { trackIds }, ct);
+    }
+
     public async Task<IReadOnlyList<RemoteAlbum>> SavedAlbumsAsync(CancellationToken ct)
     {
         using var doc = await GetJsonAsync("/library/albums", ct);

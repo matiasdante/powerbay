@@ -63,6 +63,10 @@ public interface IMusicService
         SliceDefaultPageAsync(AlbumTracksAsync(albumId, ct), offset, limit);
     Task<IReadOnlyList<RemoteTrack>> ArtistTracksAsync(string artistId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<RemoteTrack>>([]);
     Task<RemoteLyrics?> LyricsAsync(string trackId, CancellationToken ct = default) => Task.FromResult<RemoteLyrics?>(null);
+    Task<RemoteList> CreatePlaylistAsync(string name, CancellationToken ct = default) =>
+        throw new NotSupportedException($"Crear listas no está soportado en {Name}.");
+    Task AddTracksToPlaylistAsync(string playlistId, IReadOnlyList<string> trackIds, CancellationToken ct = default) =>
+        throw new NotSupportedException($"Agregar pistas a listas no está soportado en {Name}.");
 
     private static async Task<TrackPage> SliceDefaultPageAsync(Task<IReadOnlyList<RemoteTrack>> allTask, int offset, int limit)
     {

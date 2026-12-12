@@ -3,7 +3,7 @@
 -- La app .NET es dueña de la BD; el core C++ no la toca.
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE library_roots (            -- "Select Folders"
   id          INTEGER PRIMARY KEY,
@@ -87,6 +87,7 @@ CREATE VIRTUAL TABLE tracks_fts USING fts5(title, artist, album, tokenize='unico
 CREATE TABLE playlists (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL UNIQUE,
+  kind       TEXT NOT NULL DEFAULT 'local',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -97,6 +98,20 @@ CREATE TABLE playlist_items (
   PRIMARY KEY (playlist_id, position)
 );
 CREATE INDEX playlist_items_track ON playlist_items(track_id);
+
+CREATE TABLE playlist_remote_items (
+  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  position    INTEGER NOT NULL,
+  service     TEXT NOT NULL,
+  remote_id   TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  artist      TEXT NOT NULL DEFAULT '',
+  album       TEXT,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  isrc        TEXT,
+  cover_url   TEXT,
+  PRIMARY KEY (playlist_id, position)
+);
 
 CREATE TABLE queue_items (               -- cola actual (persistente)
   position INTEGER PRIMARY KEY,

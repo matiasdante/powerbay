@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
@@ -18,6 +19,16 @@ public partial class MainWindow : Window
         QueueList.DoubleTapped += (_, _) => { if (QueueList.SelectedIndex >= 0) Vm.PlayQueueAt(QueueList.SelectedIndex); };
         AddFolderButton.Click += OnAddFolder;
         PickYtCookiesButton.Click += OnPickYtCookies;
+        CreatePlaylistBackdrop.PointerPressed += (_, _) => Vm.CloseCreatePlaylistCommand.Execute(null);
+        PresetSheetBackdrop.PointerPressed += (_, _) => Vm.Sound.CloseSheetCommand.Execute(null);
+        CreatePlaylistTrackList.Tapped += (_, e) => { if ((e.Source as Control)?.DataContext is PickableTrackItem item) Vm.ToggleCpTrack(item); };
+        CreatePlaylistSearchBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Vm.SearchCpTracksCommand.Execute(null); e.Handled = true; } };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            if (Vm.ShowCreatePlaylist) { Vm.CloseCreatePlaylistCommand.Execute(null); e.Handled = true; }
+            else if (Vm.Sound.SheetOpen) { Vm.Sound.CloseSheetCommand.Execute(null); e.Handled = true; }
+        };
         BuildMenus();
         BuildSleepMenu();
         BookmarkList.DoubleTapped += (_, _) => { if (BookmarkList.SelectedItem is BookmarkItem b) Vm.SeekToBookmark(b); };
@@ -41,16 +52,44 @@ public partial class MainWindow : Window
         // El seek se aplica al soltar, no mientras se arrastra (el valor sigue a la posición real si no).
         Wave.Scrub += f => { Vm.Seeking = true; Vm.PositionMs = f * Vm.DurationMs; Vm.PositionText = TrackItem.Fmt(TimeSpan.FromMilliseconds(Vm.PositionMs)); };
         Wave.Commit += f => { Vm.SeekTo(f * Vm.DurationMs); Vm.Seeking = false; };
+        Wave.ScrubCancelled += () => { Vm.Seeking = false; };
+        Wave.HoverChanged += OnWaveHover;
         Wave.Nudge += sec => Vm.SeekByCommand.Execute(sec.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        VolumeRow.PointerWheelChanged += OnVolumeWheel;
+        ToastBorder.PointerEntered += (_, _) => Vm.SetToastHold(true);
+        ToastBorder.PointerExited += (_, _) => Vm.SetToastHold(false);
+        ToastBorder.GotFocus += (_, _) => Vm.SetToastHold(true);
+        ToastBorder.LostFocus += (_, _) => Vm.SetToastHold(false);
         AddFolderButton2.Click += OnAddFolder;
         HomeList.Tapped += (_, e) => { if ((e.Source as Control)?.DataContext is Category c) Vm.OpenSectionCommand.Execute(c); };
         MenuList.Tapped += (_, e) => { if ((e.Source as Control)?.DataContext is Category c) Vm.OpenSectionCommand.Execute(c); };
         AlphaBar.AddHandler(PointerPressedEvent, OnAlpha, RoutingStrategies.Bubble, handledEventsToo: true);
         AlphaBar.AddHandler(PointerMovedEvent, (s, e) => { if (e.GetCurrentPoint(AlphaBar).Properties.IsLeftButtonPressed) OnAlpha(s, e); }, RoutingStrategies.Bubble, handledEventsToo: true);
-        DataContextChanged += (_, _) => { if (DataContext is MainViewModel m) m.FocusSearchRequested += () => { SearchBox.Focus(); SearchBox.SelectAll(); }; };
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel m)
+            {
+                m.FocusSearchRequested += () => { SearchBox.Focus(); SearchBox.SelectAll(); };
+                m.FocusCreatePlaylistRequested += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => CreatePlaylistNameBox.Focus());
+            }
+        };
         SearchBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Vm.RunSearchCommand.Execute(null); e.Handled = true; } };
         SizeChanged += (_, _) => { UpdateQueueLayout(); UpdatePlayerDensity(); };
-        Opened += (_, _) => FitToScreen();
+        Opened += (_, _) => { FitToScreen(); SyncNativeTitleBarTheme(); };
+        ThemeService.Changed += SyncNativeTitleBarTheme;
+        Closed += (_, _) => ThemeService.Changed -= SyncNativeTitleBarTheme;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    /// <summary>Sincroniza los botones nativos de la barra de título de Windows (minimizar/maximizar/cerrar) con el tema activo.</summary>
+    private void SyncNativeTitleBarTheme()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        if (TryGetPlatformHandle()?.Handle is not { } hwnd || hwnd == IntPtr.Zero) return;
+        var dark = ThemeService.IsLight ? 0 : 1;
+        _ = DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
     }
 
     // Ancho que la ventana mínima (960) le deja al contenido sin cola: la cola acoplada nunca lo achica más.
@@ -67,16 +106,40 @@ public partial class MainWindow : Window
         QueuePanel.BoxShadow = overlay ? Avalonia.Media.BoxShadows.Parse("-12 0 40 0 #80000000") : default;
     }
 
-    // Por debajo de este alto de cliente, la forma de onda y el transporte se compactan para dejarle lugar a la portada.
-    private const double CompactPlayerHeight = 720;
+    private void OnWaveHover(double? frac, double x, double width)
+    {
+        if (frac is not { } f || width <= 0 || Vm.DurationMs <= 1)
+        {
+            WaveTooltip.IsVisible = false;
+            return;
+        }
+        WaveTooltipText.Text = TrackItem.Fmt(TimeSpan.FromMilliseconds(f * Vm.DurationMs));
+        WaveTooltip.IsVisible = true;
+        var tipW = WaveTooltip.Bounds.Width > 0 ? WaveTooltip.Bounds.Width : 48;
+        var clampedLeft = Math.Clamp(x - tipW / 2, 0, Math.Max(0, width - tipW));
+        WaveTooltip.RenderTransform = new Avalonia.Media.TranslateTransform(clampedLeft, 0);
+    }
+
+    private void OnVolumeWheel(object? sender, PointerWheelEventArgs e)
+    {
+        var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 0.01 : 0.05;
+        Vm.AdjustVolume(e.Delta.Y > 0 ? step : -step);
+        e.Handled = true;
+    }
+
+    // Por debajo de este alto de cliente, el reproductor se compacta para dejarle lugar a la portada sin solapar controles.
+    private const double CompactPlayerHeight = 700;
 
     private void UpdatePlayerDensity()
     {
         var compact = ClientSize.Height < CompactPlayerHeight;
-        WaveBlock.Height = compact ? 120 : 168;
-        Wave.Height = compact ? 84 : 120;
-        // escala visual alrededor del centro: los botones siguen centrados sobre la onda y el clic respeta la escala
-        Transport.RenderTransform = compact ? new Avalonia.Media.ScaleTransform(0.74, 0.74) : null;
+        PlayerGrid.Margin = compact ? new Avalonia.Thickness(20, 12, 20, 10) : new Avalonia.Thickness(24, 18, 24, 14);
+        CoverFrame.MaxWidth = compact ? 220 : 340;
+        CoverFrame.MaxHeight = compact ? 220 : 340;
+        Wave.Height = compact ? 38 : 52;
+        WaveSection.Margin = compact ? new Avalonia.Thickness(0, 8, 0, 0) : new Avalonia.Thickness(0, 14, 0, 0);
+        Transport.Margin = compact ? new Avalonia.Thickness(0, 6, 0, 0) : new Avalonia.Thickness(0, 10, 0, 0);
+        UtilBar.Margin = compact ? new Avalonia.Thickness(0, 8, 0, 0) : new Avalonia.Thickness(0, 12, 0, 0);
     }
 
     // El tamaño de diseño (1240×780) no entra en pantallas chicas o con escalado alto (p. ej. 1080p al 150 %):
@@ -133,21 +196,55 @@ public partial class MainWindow : Window
         {
             var selected = Sel().ToList();
             var hasLocal = selected.Any(x => x.Row.Id > 0);
+            var hasRemote = selected.Any(x => x.IsRemote);
+            var hasSpotify = selected.Any(x => x.SourceId == "spotify");
+            var hasTidal = selected.Any(x => x.SourceId == "tidal");
             fromList.IsVisible = Vm.InPlaylist;
-            toList.IsVisible = hasLocal;
+            toList.IsVisible = selected.Count > 0;
             tags.IsVisible = hasLocal;
             sep.IsVisible = hasLocal;
             toList.Items.Clear();
+
             foreach (var p in Vm.PlaylistList())
             {
-                var mi = new MenuItem { Header = p.Name };
+                var isUniv = string.Equals(p.Kind, "universal", StringComparison.OrdinalIgnoreCase);
+                if (!isUniv && !hasLocal) continue;
+                var mi = new MenuItem { Header = isUniv ? $"{p.Name} ({Loc.T("Universal")})" : p.Name };
                 var id = p.Id;
                 mi.Click += (_, _) => Vm.AddToPlaylist(id, Sel());
                 toList.Items.Add(mi);
             }
+            if (hasSpotify)
+            {
+                var spLists = Vm.RemotePlaylistsOf("spotify");
+                if (spLists.Count > 0 && toList.Items.Count > 0) toList.Items.Add(new Separator());
+                foreach (var sp in spLists)
+                {
+                    var mi = new MenuItem { Header = $"{sp.Name} (Spotify)" };
+                    var pid = sp.Id; var pname = sp.Name;
+                    mi.Click += (_, _) => _ = Vm.AddToRemotePlaylistAsync("spotify", pid, pname, Sel());
+                    toList.Items.Add(mi);
+                }
+            }
+            if (hasTidal)
+            {
+                var tdLists = Vm.RemotePlaylistsOf("tidal");
+                if (tdLists.Count > 0 && toList.Items.Count > 0) toList.Items.Add(new Separator());
+                foreach (var td in tdLists)
+                {
+                    var mi = new MenuItem { Header = $"{td.Name} (TIDAL)" };
+                    var pid = td.Id; var pname = td.Name;
+                    mi.Click += (_, _) => _ = Vm.AddToRemotePlaylistAsync("tidal", pid, pname, Sel());
+                    toList.Items.Add(mi);
+                }
+            }
             if (toList.Items.Count > 0) toList.Items.Add(new Separator());
-            var nw = new MenuItem { Header = Loc.T("Lista nueva con estas pistas") };
-            nw.Click += (_, _) => { var n = Loc.F("Lista {0:yyyy-MM-dd HH:mm}", DateTime.Now); Vm.AddToPlaylist(Vm.CreatePlaylistNamed(n), Sel()); };
+            var nw = new MenuItem { Header = hasRemote ? Loc.T("Lista universal nueva con estas pistas") : Loc.T("Lista nueva con estas pistas") };
+            nw.Click += (_, _) =>
+            {
+                var n = Loc.F("Lista {0:yyyy-MM-dd HH:mm}", DateTime.Now);
+                Vm.AddToPlaylist(Vm.CreatePlaylistNamed(n, hasRemote ? "universal" : "local"), Sel());
+            };
             toList.Items.Add(nw);
         };
         TrackList.ContextMenu = tracks;
@@ -164,7 +261,7 @@ public partial class MainWindow : Window
         var del = new MenuItem { Header = Loc.T("Eliminar lista") };
         del.Click += (_, _) => { if (GroupList.SelectedItem is GroupListItem r) Vm.DeletePlaylist(r); };
         g.Items.Add(del);
-        g.Opening += (_, e) => { if (!Vm.ShowPlaylistTools || GroupList.SelectedItem is not GroupListItem { SourceId: "local" }) e.Cancel = true; };
+        g.Opening += (_, e) => { if (!Vm.ShowPlaylistTools || GroupList.SelectedItem is not GroupListItem { SourceId: "local" or "universal" }) e.Cancel = true; };
         GroupList.ContextMenu = g;
     }
 
@@ -185,6 +282,56 @@ public partial class MainWindow : Window
     {
         if (sender is Control { DataContext: TrackItem t })
             Vm.ToggleTrackFavoriteCommand.Execute(t);
+        e.Handled = true;
+    }
+
+    private void OnTrackAddToPlaylistClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: TrackItem t } btn) return;
+        var flyout = new MenuFlyout();
+        var isLocal = t.Row.Id > 0;
+
+        foreach (var p in Vm.PlaylistList())
+        {
+            var isUniv = string.Equals(p.Kind, "universal", StringComparison.OrdinalIgnoreCase);
+            if (!isUniv && !isLocal) continue;
+            var mi = new MenuItem { Header = isUniv ? $"{p.Name} ({Loc.T("Universal")})" : p.Name };
+            var id = p.Id;
+            mi.Click += (_, _) => Vm.AddToPlaylist(id, [t]);
+            flyout.Items.Add(mi);
+        }
+
+        if (t.SourceId is "spotify" or "tidal")
+        {
+            var remotes = Vm.RemotePlaylistsOf(t.SourceId);
+            if (remotes.Count > 0 && flyout.Items.Count > 0) flyout.Items.Add(new Separator());
+            var svcLabel = t.SourceId == "spotify" ? "Spotify" : "TIDAL";
+            foreach (var rp in remotes)
+            {
+                var mi = new MenuItem { Header = $"{rp.Name} ({svcLabel})" };
+                var pid = rp.Id; var pname = rp.Name; var svcId = t.SourceId;
+                mi.Click += (_, _) => _ = Vm.AddToRemotePlaylistAsync(svcId, pid, pname, [t]);
+                flyout.Items.Add(mi);
+            }
+        }
+
+        if (flyout.Items.Count > 0) flyout.Items.Add(new Separator());
+        var createMi = new MenuItem { Header = Loc.T("+ Crear lista nueva…") };
+        createMi.Click += (_, _) =>
+        {
+            var defaultTarget = t.SourceId switch
+            {
+                "spotify" => PlaylistTarget.Spotify,
+                "tidal" => PlaylistTarget.Tidal,
+                "yt" => PlaylistTarget.YouTube,
+                "local" => PlaylistTarget.Local,
+                _ => PlaylistTarget.All,
+            };
+            Vm.OpenCreatePlaylist(defaultTarget, [t.Row]);
+        };
+        flyout.Items.Add(createMi);
+
+        flyout.ShowAt(btn);
         e.Handled = true;
     }
 

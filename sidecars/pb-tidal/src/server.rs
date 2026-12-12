@@ -333,6 +333,16 @@ async fn dispatch(
             }))
             .await
         }
+        ("POST", "/library/playlists") => {
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let name = v.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let desc = v.get("description").and_then(Value::as_str).map(str::to_string);
+            with_session(state, |client, sess| Box::pin(async move {
+                let res = client.create_playlist(sess, &name, desc.as_deref()).await?;
+                Ok(serde_json::to_value(res).unwrap())
+            }))
+            .await
+        }
         ("GET", "/library/albums") => {
             with_session(state, |client, sess| Box::pin(async move {
                 let res = client.liked_albums(sess).await?;
@@ -361,6 +371,20 @@ async fn dispatch(
             with_session(state, |client, sess| Box::pin(async move {
                 let res = client.playlist_tracks(sess, &id, offset, limit).await?;
                 Ok(serde_json::to_value(res).unwrap())
+            }))
+            .await
+        }
+        ("POST", p) if p.starts_with("/playlists/") && p.ends_with("/tracks") => {
+            let id = p.trim_start_matches("/playlists/").trim_end_matches("/tracks").to_string();
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let ids: Vec<String> = v
+                .get("trackIds")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            with_session(state, |client, sess| Box::pin(async move {
+                client.add_tracks_to_playlist(sess, &id, &ids).await?;
+                Ok(json!({ "ok": true }))
             }))
             .await
         }

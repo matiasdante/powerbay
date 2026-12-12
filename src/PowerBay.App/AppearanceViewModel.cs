@@ -9,10 +9,8 @@ public sealed partial class AppearanceViewModel : ObservableObject
     private readonly SettingsStore _s;
 
     public IReadOnlyList<string> Themes => ThemeService.ThemeNames;
-    public IReadOnlyList<string> Accents => ThemeService.AccentNames;
 
     [ObservableProperty] private string _theme;
-    [ObservableProperty] private string _accent;
     [ObservableProperty] private bool _trayIcon;
     [ObservableProperty] private bool _closeToTray;
     public IReadOnlyList<string> LanguageNames { get; } = [.. Loc.Languages.Select(l => l.Name)];
@@ -24,10 +22,9 @@ public sealed partial class AppearanceViewModel : ObservableObject
     {
         _s = s;
         _theme = s.Get("theme") is { } t && ThemeService.ThemeNames.Contains(t) ? t : "Oscuro";
-        _accent = s.Get("accent") is { } a && ThemeService.AccentNames.Contains(a) ? a : "Blanco";
         _trayIcon = s.GetBool("tray", true);
         _closeToTray = s.GetBool("closeToTray", false);
-        ThemeService.Apply(_theme, _accent);
+        ThemeService.Apply(_theme);
     }
 
     partial void OnLanguageChanged(string value) { Loc.Save(Loc.Languages.First(l => l.Name == value).Code); OnPropertyChanged(nameof(NeedsRestart)); }
@@ -38,8 +35,7 @@ public sealed partial class AppearanceViewModel : ObservableObject
         (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 
-    partial void OnThemeChanged(string value) { _s.Set("theme", value); ThemeService.Apply(value, Accent); }
-    partial void OnAccentChanged(string value) { _s.Set("accent", value); ThemeService.Apply(Theme, value); }
+    partial void OnThemeChanged(string value) { _s.Set("theme", value); ThemeService.Apply(value); }
     partial void OnTrayIconChanged(bool value) { _s.SetBool("tray", value); if (!value) CloseToTray = false; }
     partial void OnCloseToTrayChanged(bool value) { _s.SetBool("closeToTray", value); if (value) TrayIcon = true; }
 }

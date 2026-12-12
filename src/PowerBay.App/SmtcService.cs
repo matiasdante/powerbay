@@ -54,6 +54,7 @@ public sealed class SmtcService : IDisposable
         u.Type = MediaPlaybackType.Music;
         u.MusicProperties.Title = _vm.NowTitle;
         u.MusicProperties.Artist = _vm.NowArtist;
+        u.MusicProperties.AlbumTitle = _vm.NowAlbum;
         if (_vm.CoverBytes is { } b)
         {
             var ms = new InMemoryRandomAccessStream();

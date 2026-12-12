@@ -9,6 +9,25 @@ falla si no encuentra esa sección).
 
 ## [Sin publicar]
 
+## [0.4.0] - 2026-12-12
+
+### Añadido
+- Creación de playlists integrada en la app (**Todas/Universal**, **Local**, **Spotify**, **TIDAL** y **YouTube**):
+  - Modal centrado dentro de la ventana con selector de tipo, buscador de canciones y selección directa en un clic.
+  - Listas **Universales** (SQLite v2) que mezclan en el mismo orden pistas locales, de Spotify, TIDAL y YouTube Music.
+  - Creación remota de listas y agregado de pistas en Spotify y TIDAL desde los sidecars `pb-spotify` y `pb-tidal`.
+  - Botón rápido `+` junto al corazón en cada fila de canciones para sumar a cualquier lista compatible o crear una nueva.
+- Ecualizador gráfico adaptable de ancho completo con botones `+` y `−` para ajustar dinámicamente entre 3 y 20 bandas.
+- Historial real de navegación con botón circular `←` alineado al título en todas las subsecciones (oculto en las 4 pestañas principales).
+- Navegación directa a artista y álbum desde el reproductor, botón de silencio clicable con porcentaje y rueda del mouse, badge ampliado de calidad (formato, bits/kHz, DSP, WASAPI) y toasts con pausa al pasar el puntero.
+
+### Cambiado
+- Rediseño del panel del reproductor: portada limpia sin botones encimados, forma de onda dinámica en fila propia con tooltip de tiempo y controles de transporte con jerarquía armónica.
+- Modo claro completo con tokens semánticos unificados, integración con la barra de título de Windows (DWM) y acento fijo por defecto.
+- Cabecera unificada con botón compacto de Cola (ícono + contador), pestañas de fuente centradas en Biblioteca (**Todas · Local · Spotify · TIDAL · YouTube Music**) y pestañas segmentadas de ancho completo en Sonido (**Ecualizador · Knobs · Reverb**).
+- Selector de presets de EQ unificado al mismo estilo modal centrado que **Crear lista**.
+- Vista compacta de Cuentas (`Spotify`, `TIDAL`, `YouTube Music`) con ancho uniforme y opciones avanzadas desplegables desde `⚙`, y orden simplificado en Menú.
+
 ## [0.3.0] - 2026-12-12
 
 ### Añadido
@@ -72,7 +91,8 @@ Primera versión pública.
 - Teclas multimedia, SMTC, bandeja del sistema y temas Oscuro, AMOLED y Claro con acentos.
 - Instalador en línea (Inno Setup) que descarga librerías nativas, runtime de C++ y .NET 10 y `yt-dlp`; release firmado desde GitHub Actions.
 
-[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.3.0...HEAD
+[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/matiasdante/powerbay/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/matiasdante/powerbay/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/matiasdante/powerbay/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/matiasdante/powerbay/compare/v0.2.0...v0.2.1

@@ -247,6 +247,16 @@ async fn dispatch(
             Ok(list) => HttpResp::json(200, "OK", json!({ "playlists": list })),
             Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
         },
+        ("POST", "/library/playlists") => {
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let name = v.get("name").and_then(Value::as_str).unwrap_or("").trim();
+            let desc = v.get("description").and_then(Value::as_str);
+            let public = v.get("public").and_then(Value::as_bool).unwrap_or(false);
+            match state.backend.create_playlist(name, desc, public).await {
+                Ok(pl) => HttpResp::json(200, "OK", serde_json::to_value(pl).unwrap()),
+                Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
+            }
+        }
         ("GET", "/library/albums") => match state.backend.liked_albums().await {
             Ok(list) => HttpResp::json(200, "OK", json!({ "albums": list })),
             Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
@@ -267,6 +277,19 @@ async fn dispatch(
             let (offset, limit) = parse_page_params(&query);
             match state.backend.playlist_tracks(id, offset, limit).await {
                 Ok(page) => HttpResp::json(200, "OK", serde_json::to_value(page).unwrap()),
+                Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
+            }
+        }
+        ("POST", p) if p.starts_with("/playlists/") && p.ends_with("/tracks") => {
+            let id = p.trim_start_matches("/playlists/").trim_end_matches("/tracks");
+            let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let ids: Vec<String> = v
+                .get("trackIds")
+                .and_then(Value::as_array)
+                .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default();
+            match state.backend.add_tracks_to_playlist(id, &ids).await {
+                Ok(()) => HttpResp::json(200, "OK", json!({ "ok": true })),
                 Err(msg) => HttpResp::err(502, "Bad Gateway", &msg),
             }
         }
