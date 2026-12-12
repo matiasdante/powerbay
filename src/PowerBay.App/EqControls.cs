@@ -73,7 +73,7 @@ public sealed class EqFader : Control
 
     private double Clamp(double v) => Math.Clamp(Math.Round(v * 10) / 10, Minimum, Maximum);
 
-    private const double ThumbH = 64, ThumbW = 38, Pad = 24;
+    private const double ThumbH = 60, MaxThumbW = 36, MinThumbW = 18, Pad = 20;
     private double TravelTop => Pad + ThumbH / 2;
     private double TravelBottom => Bounds.Height - Pad - ThumbH / 2;
     private double YOf(double v) => TravelBottom - (v - Minimum) / (Maximum - Minimum) * (TravelBottom - TravelTop);
@@ -81,14 +81,20 @@ public sealed class EqFader : Control
 
     public override void Render(DrawingContext ctx)
     {
-        var cx = Bounds.Width / 2;
-        var track = new Pen(new SolidColorBrush(Color.FromRgb(0x5C, 0x5C, 0x5C)), 2.5, lineCap: PenLineCap.Round);
+        var w = Bounds.Width;
+        var cx = w / 2;
+        var thumbW = Math.Clamp(w - 8, MinThumbW, MaxThumbW);
+        var thumbR = thumbW / 2;
+        var tickOuter = Math.Clamp(thumbW * 0.58, 9, 16);
+        var tickInner = Math.Max(4, tickOuter - 5);
+
+        var track = new Pen(new SolidColorBrush(Color.FromRgb(0x5C, 0x5C, 0x5C)), 3.0, lineCap: PenLineCap.Round);
         ctx.DrawLine(track, new Point(cx, Pad), new Point(cx, Bounds.Height - Pad));
         var tick = new Pen(new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x6A)), 1.5);
         foreach (var y in Colored ? new[] { Pad, YOf(0), Bounds.Height - Pad } : new[] { Pad, Bounds.Height - Pad })
         {
-            ctx.DrawLine(tick, new Point(cx - 22, y), new Point(cx - 14, y));
-            ctx.DrawLine(tick, new Point(cx + 14, y), new Point(cx + 22, y));
+            ctx.DrawLine(tick, new Point(cx - tickOuter, y), new Point(cx - tickInner, y));
+            ctx.DrawLine(tick, new Point(cx + tickInner, y), new Point(cx + tickOuter, y));
         }
         var yv = YOf(Value);
         var yEnd = Bounds.Height - Pad;
@@ -96,14 +102,15 @@ public sealed class EqFader : Control
         {
             // relleno desde el pulgar hasta el fondo; en el mínimo no hay relleno
             var col = EqColor.For(Value);
-            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x1E, col.R, col.G, col.B)), 15, lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
-            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x40, col.R, col.G, col.B)), 8, lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
-            ctx.DrawLine(new Pen(new SolidColorBrush(col), 3.5, lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x1E, col.R, col.G, col.B)), Math.Min(16, thumbW * 0.50), lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x40, col.R, col.G, col.B)), Math.Min(9, thumbW * 0.28), lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
+            ctx.DrawLine(new Pen(new SolidColorBrush(col), 4.0, lineCap: PenLineCap.Round), new Point(cx, yv), new Point(cx, yEnd));
         }
-        var thumb = new Rect(cx - ThumbW / 2, yv - ThumbH / 2, ThumbW, ThumbH);
-        ctx.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)), new Pen(new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x6A)), 1.5), new RoundedRect(thumb, 17));
-        ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), 3.5, lineCap: PenLineCap.Round), new Point(cx - 8, yv), new Point(cx + 8, yv));
-        if (_kbd) ctx.DrawRectangle(null, new Pen(Brushes.White, 2), new RoundedRect(thumb.Inflate(3), 20));   // foco por teclado
+        var thumb = new Rect(cx - thumbW / 2, yv - ThumbH / 2, thumbW, ThumbH);
+        ctx.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A)), new Pen(new SolidColorBrush(Color.FromRgb(0x6A, 0x6A, 0x6A)), 1.5), new RoundedRect(thumb, thumbR));
+        var dashHalf = Math.Max(3, thumbW * 0.22);
+        ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(0xC8, 0xC8, 0xC8)), 3.0, lineCap: PenLineCap.Round), new Point(cx - dashHalf, yv), new Point(cx + dashHalf, yv));
+        if (_kbd) ctx.DrawRectangle(null, new Pen(Brushes.White, 2), new RoundedRect(thumb.Inflate(2), thumbR + 2));   // foco por teclado
     }
 
     private bool _kbd;

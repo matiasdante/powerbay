@@ -11,8 +11,10 @@ using PowerBay.Library;
 
 namespace PowerBay.App;
 
-public sealed partial class BandVm(SoundViewModel owner, string label) : ObservableObject
+public sealed partial class BandVm(SoundViewModel owner, double freq, double q, string label) : ObservableObject
 {
+    public double Freq { get; } = freq;
+    public double Q { get; } = q;
     public string Label { get; } = label;
     [ObservableProperty] private double _gain;
     [ObservableProperty] private bool _dim;   // EQ apagado
@@ -53,9 +55,14 @@ public sealed partial class SoundViewModel : ObservableObject
     private List<EqBandSpec> _bands = [];
     private string _kind = "graphic";
 
+    public const int MinGraphicBands = 3;
+    public const int MaxGraphicBands = 20;
+
     public ObservableCollection<BandVm> Graphic { get; } = [];
     public ObservableCollection<PresetItem> Presets { get; } = [];
     public IReadOnlyList<string> RgModes { get; } = ["Desactivado", "Por pista", "Por álbum"];
+    public bool CanAddGraphicBand => Graphic.Count < MaxGraphicBands;
+    public bool CanRemoveGraphicBand => Graphic.Count > MinGraphicBands;
 
     [ObservableProperty] private bool _eqEnabled;
     [ObservableProperty] private double _preamp;
@@ -115,7 +122,7 @@ public sealed partial class SoundViewModel : ObservableObject
         _dsp = dsp; _out = output; _s = settings; _store = store;
         PurgeOldSeed();
         CatalogSize = _catalog.Count();
-        foreach (var f in EqBuiltins.GraphicFreqs) Graphic.Add(new BandVm(this, f >= 1000 ? $"{f / 1000:0.#}k" : $"{f:0}"));
+        RebuildGraphicBands(EqBuiltins.GraphicFreqs.Select(f => new EqBandSpec("peak", f, EqBuiltins.GraphicQ, 0)).ToList());
         _saveTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => { _saveTimer.Stop(); Persist(); });
         ReloadPresets();
         Load();
@@ -245,14 +252,93 @@ public sealed partial class SoundViewModel : ObservableObject
         PresetName = value.Preset.Source == "user" ? value.Preset.Name : "";
     }
 
+    private static string FormatFreqLabel(double f) =>
+        f >= 1000 ? $"{f / 1000:0.#}k" : $"{f:0}";
+
+    private static double[] GraphicFrequenciesFor(int count)
+    {
+        if (count == EqBuiltins.GraphicFreqs.Length) return [.. EqBuiltins.GraphicFreqs];
+        var res = new double[count];
+        for (var i = 0; i < count; i++)
+        {
+            var raw = 31.0 * Math.Pow(16000.0 / 31.0, i / (double)(count - 1));
+            res[i] = raw < 100 ? Math.Round(raw)
+                : raw < 1000 ? Math.Round(raw / 5.0) * 5.0
+                : Math.Round(raw / 100.0) * 100.0;
+        }
+        res[0] = 31;
+        res[^1] = 16000;
+        return res;
+    }
+
+    private static double GraphicQFor(int count)
+    {
+        if (count == EqBuiltins.GraphicFreqs.Length) return EqBuiltins.GraphicQ;
+        var oct = Math.Log2(16000.0 / 31.0) / Math.Max(1, count - 1);
+        var pow = Math.Pow(2, oct);
+        return Math.Clamp(Math.Sqrt(pow) / Math.Max(0.1, pow - 1), 0.55, 3.5);
+    }
+
+    private static double SampleGainAt(IReadOnlyList<EqBandSpec> src, double freq)
+    {
+        if (src.Count == 0) return 0;
+        if (src.Count == 1) return src[0].Gain;
+        var lf = Math.Log10(Math.Max(1, freq));
+        var ordered = src.OrderBy(b => b.Freq).ToList();
+        if (lf <= Math.Log10(Math.Max(1, ordered[0].Freq))) return ordered[0].Gain;
+        if (lf >= Math.Log10(Math.Max(1, ordered[^1].Freq))) return ordered[^1].Gain;
+        for (var i = 0; i < ordered.Count - 1; i++)
+        {
+            var a = Math.Log10(Math.Max(1, ordered[i].Freq));
+            var b = Math.Log10(Math.Max(1, ordered[i + 1].Freq));
+            if (lf >= a && lf <= b && b > a)
+            {
+                var t = (lf - a) / (b - a);
+                return Math.Round(ordered[i].Gain + (ordered[i + 1].Gain - ordered[i].Gain) * t, 1);
+            }
+        }
+        return 0;
+    }
+
+    private void RebuildGraphicBands(IReadOnlyList<EqBandSpec> specs)
+    {
+        var prevLoading = _loading;
+        _loading = true;
+        Graphic.Clear();
+        foreach (var b in specs)
+            Graphic.Add(new BandVm(this, b.Freq, b.Q, FormatFreqLabel(b.Freq)) { Gain = b.Gain, Dim = !EqEnabled });
+        _loading = prevLoading;
+        OnPropertyChanged(nameof(CanAddGraphicBand));
+        OnPropertyChanged(nameof(CanRemoveGraphicBand));
+    }
+
+    private void SetGraphicBandCount(int count)
+    {
+        var n = Math.Clamp(count, MinGraphicBands, MaxGraphicBands);
+        if (n == Graphic.Count) return;
+        var freqs = GraphicFrequenciesFor(n);
+        var q = GraphicQFor(n);
+        var current = _bands.Count > 0 ? _bands : Graphic.Select(g => new EqBandSpec("peak", g.Freq, g.Q, g.Gain)).ToList();
+        var next = freqs.Select(f => new EqBandSpec("peak", f, q, SampleGainAt(current, f))).ToList();
+        _kind = "graphic";
+        IsGraphic = true;
+        ParametricText = "";
+        _bands = next;
+        RebuildGraphicBands(next);
+        Changed();
+    }
+
+    [RelayCommand] private void AddGraphicBand() => SetGraphicBandCount(Graphic.Count + 1);
+    [RelayCommand] private void RemoveGraphicBand() => SetGraphicBandCount(Graphic.Count - 1);
+
     private void ApplyPreset(EqPreset p)
     {
         _loading = true;
         _bands = p.Bands.ToList();
         _kind = p.Kind;
         Preamp = p.PreampDb;
-        IsGraphic = p.Kind == "graphic" && p.Bands.Count == Graphic.Count;
-        if (IsGraphic) for (var i = 0; i < Graphic.Count; i++) Graphic[i].Gain = p.Bands[i].Gain;
+        IsGraphic = p.Kind == "graphic" && p.Bands.Count is >= MinGraphicBands and <= MaxGraphicBands;
+        if (IsGraphic) RebuildGraphicBands(_bands);
         ParametricText = IsGraphic ? "" : DescribeBands(_bands);
         _loading = false;
         Changed();
@@ -271,7 +357,7 @@ public sealed partial class SoundViewModel : ObservableObject
     {
         if (_loading) return;
         _kind = "graphic"; IsGraphic = true; ParametricText = "";
-        _bands = Graphic.Select((g, i) => new EqBandSpec("peak", EqBuiltins.GraphicFreqs[i], EqBuiltins.GraphicQ, Math.Round(g.Gain, 1))).ToList();
+        _bands = Graphic.Select(g => new EqBandSpec("peak", g.Freq, g.Q, Math.Round(g.Gain, 1))).ToList();
         Changed();
     }
 
@@ -467,8 +553,8 @@ public sealed partial class SoundViewModel : ObservableObject
                 _kind = _s.Get("eq.kind") ?? "graphic";
                 _loading = true;
                 Preamp = _s.GetDouble("eq.preamp", 0);
-                IsGraphic = _kind == "graphic" && _bands.Count == Graphic.Count;
-                if (IsGraphic) for (var i = 0; i < Graphic.Count; i++) Graphic[i].Gain = _bands[i].Gain;
+                IsGraphic = _kind == "graphic" && _bands.Count is >= MinGraphicBands and <= MaxGraphicBands;
+                if (IsGraphic) RebuildGraphicBands(_bands);
                 ParametricText = IsGraphic ? "" : DescribeBands(_bands);
                 _loading = true;
                 Selected = Presets.FirstOrDefault(x => x.Preset.Name == name);
