@@ -132,7 +132,7 @@ public sealed partial class SpotifyAccount : AccountViewModel
     public SpotifyApi Api => _api;
     public override string Title => "Spotify";
     public override string Subtitle => Loc.T("Audio directo Ogg Vorbis (requiere Premium; cuentas gratuitas usan YouTube) y letras sincronizadas.");
-    public override string ConnectLabel => Loc.T("Conectar con Spotify");
+    public override string ConnectLabel => Loc.T("Conectar");
     public override IMusicService Service => _api;
     public override IDirectStreamResolver DirectResolver => _api;
 
@@ -212,7 +212,7 @@ public sealed partial class TidalAccount : AccountViewModel
 
     public override string Title => "TIDAL";
     public override string Subtitle => Loc.T("Conexión por código de dispositivo (link.tidal.com), streaming FLAC Hi-Res/Lossless y letras.");
-    public override string ConnectLabel => Loc.T("Conectar con TIDAL");
+    public override string ConnectLabel => Loc.T("Conectar");
     public override IMusicService Service => _api;
     public override IDirectStreamResolver DirectResolver => _api;
     public override bool IsTidal => true;
@@ -287,9 +287,9 @@ public sealed partial class YouTubeAccount : AccountViewModel
     }
 
     public YouTubeApi Api => _api;
-    public override string Title => "YouTube / YT Music";
+    public override string Title => "YouTube Music";
     public override string Subtitle => Loc.T("Usa tu sesión abierta del navegador para cargar Música que te gusta y tus listas de reproducción.");
-    public override string ConnectLabel => Loc.T("Conectar con YouTube");
+    public override string ConnectLabel => Loc.T("Conectar");
     protected override string ConnectingMessage => Loc.T("Leyendo tus listas desde el navegador…");
     public override IMusicService Service => _api;
     public override IDirectStreamResolver DirectResolver => throw new NotSupportedException();

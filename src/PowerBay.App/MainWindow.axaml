@@ -5,31 +5,31 @@
         x:Class="PowerBay.App.MainWindow"
         x:DataType="local:MainViewModel"
         Icon="avares://PowerBay/Assets/icon.png"
-        Title="PowerBay" Width="1240" Height="780" MinWidth="960" MinHeight="540"
-        Background="{DynamicResource PowerBayBg}">
-  <Grid Name="RootGrid" ColumnDefinitions="440,*">
+        Title="{Binding WindowTitle}" Width="1240" Height="780" MinWidth="960" MinHeight="540"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="34"
+        Background="{DynamicResource PowerBayBg}"
+        Foreground="{DynamicResource PowerBayText}">
+  <Grid RowDefinitions="34,*">
+    <!-- Fondo de barra de título integrada de Windows (el ícono y título nativos se dibujan encima sin duplicarse) -->
+    <Border Grid.Row="0" Background="{DynamicResource PowerBayTitleBarBg}" BorderBrush="{DynamicResource PowerBayBorderSubtle}" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
 
-    <!-- ===== Reproductor (siempre visible): portada, chips, forma de onda y transporte ===== -->
-    <Border Grid.Column="0" ClipToBounds="True" Background="#141414">
+    <Grid Name="RootGrid" Grid.Row="1" ColumnDefinitions="440,*">
+
+    <!-- ===== Reproductor (siempre visible): portada, forma de onda, transporte y volumen ===== -->
+    <Border Grid.Column="0" ClipToBounds="True" Background="{DynamicResource PowerBayPlayerBg}" BorderBrush="{DynamicResource PowerBayBorderSubtle}" BorderThickness="0,0,1,0">
       <Grid>
-        <Image Source="{Binding Cover}" Stretch="UniformToFill" Opacity="0.65">
+        <Image Source="{Binding Cover}" Stretch="UniformToFill" Opacity="0.45">
           <Image.Effect><BlurEffect Radius="48" /></Image.Effect>
         </Image>
-        <Border>
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-              <GradientStop Color="#30000000" Offset="0" />
-              <GradientStop Color="#F0000000" Offset="1" />
-            </LinearGradientBrush>
-          </Border.Background>
-        </Border>
+        <Border Background="{DynamicResource PowerBayPlayerScrim}" />
 
         <Grid Name="PlayerGrid" Margin="24,18,24,14" RowDefinitions="*,Auto,Auto,Auto,Auto,Auto,Auto">
           <!-- portada limpia (sin botones encimados) -->
           <Viewbox Name="CoverFrame" Grid.Row="0" Stretch="Uniform" MaxWidth="340" MaxHeight="340" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Border Width="340" Height="340" CornerRadius="20" ClipToBounds="True" Background="#242424" BorderBrush="#1AFFFFFF" BorderThickness="1" BoxShadow="0 16 42 0 #78000000">
+            <Border Width="340" Height="340" CornerRadius="20" ClipToBounds="True" Background="{DynamicResource PowerBayCoverFallback}" BorderBrush="{DynamicResource PowerBayPlayerBorder}" BorderThickness="1" BoxShadow="0 16 42 0 #48000000">
               <Grid>
-                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="110" Foreground="#44FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"
+                <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Glyphs}" FontSize="110" Foreground="{DynamicResource PowerBayCoverGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsVisible="{Binding Cover, Converter={x:Static ObjectConverters.IsNull}}" />
                 <Image Source="{Binding Cover}" Stretch="UniformToFill" />
               </Grid>
@@ -39,13 +39,13 @@
           <!-- título, artista y álbum clicables (sin cápsulas grises) + valoración -->
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,14,0,0">
             <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-              <TextBlock Text="{Binding NowTitle}" FontSize="20" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NowTitle}" />
+              <TextBlock Text="{Binding NowTitle}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource PowerBayText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NowTitle}" />
               <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4" Margin="0,1,0,0">
                 <Button Grid.Column="0" Classes="meta-link" Command="{Binding OpenNowArtistCommand}" IsVisible="{Binding HasNowArtist}" MaxWidth="170"
                         ToolTip.Tip="{Binding NowArtistTip}" AutomationProperties.Name="{Binding NowArtistTip}">
                   <TextBlock Text="{Binding NowArtist}" TextTrimming="CharacterEllipsis" />
                 </Button>
-                <TextBlock Grid.Column="1" Text="·" Foreground="#59FFFFFF" VerticalAlignment="Center" IsVisible="{Binding HasNowArtistAndAlbum}" />
+                <TextBlock Grid.Column="1" Text="·" Foreground="{DynamicResource PowerBayText3}" VerticalAlignment="Center" IsVisible="{Binding HasNowArtistAndAlbum}" />
                 <Button Grid.Column="2" Classes="meta-link" Command="{Binding OpenNowAlbumCommand}" IsVisible="{Binding HasNowAlbum}"
                         ToolTip.Tip="{Binding NowAlbumTip}" AutomationProperties.Name="{Binding NowAlbumTip}">
                   <TextBlock Text="{Binding NowAlbum}" TextTrimming="CharacterEllipsis" />
@@ -63,14 +63,14 @@
             <Grid ClipToBounds="False">
               <local:WaveformControl Name="Wave" Peaks="{Binding Waveform}" Progress="{Binding Progress}" Height="52" />
               <Border Name="WaveTooltip" IsVisible="False" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
-                      Margin="0,-30,0,0" ZIndex="20" Background="#F0111111" BorderBrush="#2CFFFFFF" BorderThickness="1"
-                      CornerRadius="7" Padding="8,3" BoxShadow="0 4 14 0 #80000000">
-                <TextBlock Name="WaveTooltipText" Text="0:00" FontSize="11.5" FontWeight="SemiBold" Foreground="White" FontFeatures="+tnum" />
+                      Margin="0,-30,0,0" ZIndex="20" Background="{DynamicResource PowerBayBar}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
+                      CornerRadius="8" Padding="8,3" BoxShadow="0 4 14 0 #48000000">
+                <TextBlock Name="WaveTooltipText" Text="0:00" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText}" FontFeatures="+tnum" />
               </Border>
             </Grid>
             <Grid ColumnDefinitions="*,*" Margin="2,0">
-              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="12" FontWeight="SemiBold" Foreground="#B0FFFFFF" FontFeatures="+tnum" />
-              <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12" FontWeight="SemiBold" Foreground="#B0FFFFFF" FontFeatures="+tnum" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="0" Text="{Binding PositionText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" FontFeatures="+tnum" />
+              <TextBlock Grid.Column="1" Text="{Binding DurationText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" FontFeatures="+tnum" HorizontalAlignment="Right" />
             </Grid>
           </StackPanel>
 
@@ -132,7 +132,7 @@
             <Slider Grid.Column="1" Name="VolumeSlider" Minimum="0" Maximum="1" Value="{Binding Volume}" VerticalAlignment="Center"
                     ToolTip.Tip="{Binding VolumePercentText}" AutomationProperties.Name="{Binding VolumeA11yName}" />
             <TextBlock Grid.Column="2" Text="{Binding VolumePercentText}" FontSize="12.5" FontWeight="SemiBold" FontFeatures="+tnum"
-                       Foreground="#C4FFFFFF" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
+                       Foreground="{DynamicResource PowerBayText2}" Width="38" TextAlignment="Right" VerticalAlignment="Center" />
           </Grid>
         </Grid>
       </Grid>
@@ -142,58 +142,54 @@
     <Grid Grid.Column="1" RowDefinitions="*,Auto" ColumnDefinitions="*,Auto">
       <Grid Name="Page" Grid.Row="0" Margin="26,16,8,0" RowDefinitions="Auto,*">
 
-        <!-- cabecera común -->
-        <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !ShowHome}">
-              <Button Classes="pill text" Command="{Binding GoHomeCommand}" IsVisible="{Binding !ShowMenu}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Glyphs}" VerticalAlignment="Center" />
-                  <TextBlock Text="Biblioteca" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Classes="pill" Content="&#xE72B;" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" ToolTip.Tip="Atrás" AutomationProperties.Name="Atrás" />
-            </StackPanel>
-            <Button Grid.Column="1" Name="QueueHeaderButton" Classes="pill text" Classes.on="{Binding ShowQueue}" Height="42" Padding="14,0" Margin="0,0,14,0"
-                    Command="{Binding ToggleQueueCommand}" ToolTip.Tip="{Binding QueueA11yName}" AutomationProperties.Name="{Binding QueueA11yName}" HorizontalAlignment="Right">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Glyphs}" FontSize="16" VerticalAlignment="Center" />
-                <TextBlock Text="Cola" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Border CornerRadius="10" Padding="7,1" MinWidth="22" Background="{DynamicResource PowerBayRaised2}" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding QueueCountText}" FontSize="11.5" FontWeight="Bold" FontFeatures="+tnum" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <!-- cabecera común: botón circular atrás + título a la izquierda, tabs de fuente centradas (en Biblioteca) y Cola compacta a la derecha -->
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Margin="0,0,0,14">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Button Classes="backbtn" Content="&#xE72B;" Command="{Binding BackCommand}" IsVisible="{Binding CanNavigateBack}" ToolTip.Tip="Atrás" AutomationProperties.Name="Atrás" VerticalAlignment="Center" />
+              <DockPanel>
+                <Border DockPanel.Dock="Left" Margin="0,0,16,0" Width="58" Height="58" CornerRadius="29" Background="{Binding HeaderColor, Converter={x:Static local:ColorConverters.ToBrush}}" IsVisible="{Binding HeaderGlyph.Length}">
+                  <Panel>
+                    <TextBlock Text="{Binding HeaderGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="26" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNull}}" />
+                    <!-- Spotify y TIDAL: su logo en lugar del glifo -->
+                    <PathIcon Data="{Binding HeaderLogo.LogoGeometry}" Foreground="{Binding HeaderLogo.LogoBrush}" Width="{Binding HeaderLogo.LogoSize}" Height="{Binding HeaderLogo.LogoSize}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </Panel>
                 </Border>
-              </StackPanel>
-            </Button>
-          </Grid>
-          <!-- WrapPanel: en la Biblioteca, los accesos a Spotify y TIDAL van junto al título y bajan de línea si no entran -->
-          <WrapPanel ItemSpacing="10" LineSpacing="10">
-            <!-- DockPanel y no StackPanel: el título recibe el ancho que queda y la elipsis funciona -->
-            <DockPanel Margin="0,0,14,0">
-              <Border DockPanel.Dock="Left" Margin="0,0,18,0" Width="62" Height="62" CornerRadius="31" Background="{Binding HeaderColor, Converter={x:Static local:ColorConverters.ToBrush}}" IsVisible="{Binding HeaderGlyph.Length}">
-                <Panel>
-                  <TextBlock Text="{Binding HeaderGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="28" Foreground="#CC000000" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNull}}" />
-                  <!-- Spotify y TIDAL: su logo en lugar del glifo -->
-                  <PathIcon Data="{Binding HeaderLogo.LogoGeometry}" Foreground="{Binding HeaderLogo.LogoBrush}" Width="{Binding HeaderLogo.LogoSize}" Height="{Binding HeaderLogo.LogoSize}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HeaderLogo, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                </Panel>
+                <TextBlock Classes="title" Text="{Binding Header}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <!-- Indicador discreto de filtro activo cuando se navega una sección filtrada -->
+              <Border CornerRadius="14" Padding="12,5" Background="{DynamicResource PowerBayRaised}" VerticalAlignment="Center" IsVisible="{Binding ShowLibrarySourceBadge}">
+                <TextBlock Text="{Binding ActiveSourceFilterLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PowerBayText2}" />
               </Border>
-              <TextBlock Classes="title" Text="{Binding Header}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
-            <!-- Indicador discreto de filtro activo cuando se navega una sección filtrada -->
-            <Border CornerRadius="14" Padding="12,5" Background="{DynamicResource PowerBayRaised}" VerticalAlignment="Center" IsVisible="{Binding ShowLibrarySourceBadge}">
-              <TextBlock Text="{Binding ActiveSourceFilterLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PowerBayText2}" />
-            </Border>
-            <!-- Segmentos unificados en Biblioteca: Todas · Local · Spotify · TIDAL · YT -->
-            <Border CornerRadius="20" Background="{DynamicResource PowerBayPanel}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1" Padding="4" VerticalAlignment="Center" IsVisible="{Binding ShowHome}">
+            </StackPanel>
+
+            <!-- Segmentos unificados en Biblioteca: centrados en la misma fila que Biblioteca y Cola -->
+            <Border Grid.Column="1" CornerRadius="21" Background="{DynamicResource PowerBayPanel}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
+                    Padding="4" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowHome}">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <ToggleButton Classes="segment" Content="Todas" IsChecked="{Binding IsHomeAll, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="All" />
                 <ToggleButton Classes="segment" Content="Local" IsChecked="{Binding IsHomeLocal, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Local" />
                 <ToggleButton Classes="segment" Content="Spotify" IsChecked="{Binding IsHomeSpotify, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Spotify" />
                 <ToggleButton Classes="segment" Content="TIDAL" IsChecked="{Binding IsHomeTidal, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="Tidal" />
-                <ToggleButton Classes="segment" Content="YT" IsChecked="{Binding IsHomeYouTube, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="YouTube" />
+                <ToggleButton Classes="segment" Content="YouTube Music" IsChecked="{Binding IsHomeYouTube, Mode=OneWay}" Command="{Binding SetHomeSourceCommand}" CommandParameter="YouTube" />
               </StackPanel>
             </Border>
-          </WrapPanel>
-        </StackPanel>
+
+            <!-- Cola compacta: ícono de cola musical + contador circular -->
+            <Button Grid.Column="2" Name="QueueHeaderButton" Classes="queuepill" Classes.on="{Binding ShowQueue}" Margin="0,0,14,0"
+                    Command="{Binding ToggleQueueCommand}" ToolTip.Tip="{Binding QueueA11yName}" AutomationProperties.Name="{Binding QueueA11yName}"
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center">
+                  <Canvas Width="24" Height="24">
+                    <Path Fill="{Binding $parent[Button].Foreground}" Data="M3,6 h10 a1,1 0 0 1 0,2 h-10 a1,1 0 0 1 0,-2 z M3,10.5 h8.5 a1,1 0 0 1 0,2 h-8.5 a1,1 0 0 1 0,-2 z M3,15 h6.5 a1,1 0 0 1 0,2 h-6.5 a1,1 0 0 1 0,-2 z M16,6.5 v8.6 a3.2,3.2 0 1 1 -1.8,-0.55 V6.5 a1.2,1.2 0 0 1 1.2,-1.2 h4.6 a1.2,1.2 0 0 1 0,2.4 h-4 z" />
+                  </Canvas>
+                </Viewbox>
+                <Border CornerRadius="13" Padding="7,0" MinWidth="26" Height="26" Background="{DynamicResource PowerBayRaised2}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding QueueCountText}" FontSize="12.5" FontWeight="Bold" FontFeatures="+tnum" Foreground="{DynamicResource PowerBayText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </StackPanel>
+            </Button>
+        </Grid>
 
         <!-- Biblioteca unificada (Acceso rápido + Categorías filtrables) -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowHome}" VerticalScrollBarVisibility="Auto">
@@ -289,8 +285,6 @@
           <StackPanel Spacing="14" MaxWidth="520" HorizontalAlignment="Left" DataContext="{Binding Appearance}" x:DataType="local:AppearanceViewModel">
             <TextBlock Text="Tema" FontWeight="Bold" />
             <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" MinWidth="200" />
-            <TextBlock Text="Color de acento" FontWeight="Bold" />
-            <ComboBox ItemsSource="{Binding Accents}" SelectedItem="{Binding Accent}" MinWidth="200" />
             <TextBlock Text="Idioma" FontWeight="Bold" />
             <ComboBox ItemsSource="{Binding LanguageNames}" SelectedItem="{Binding Language}" MinWidth="200" />
             <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding NeedsRestart}">
@@ -302,38 +296,37 @@
           </StackPanel>
         </ScrollViewer>
 
-        <!-- Cuentas: Spotify (OAuth directo) y TIDAL (Device Code estilo cliamp). -->
+        <!-- Cuentas: filas compactas (ícono + nombre a la izquierda, ⚙ + Conectar/Cerrar sesión a la derecha) -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowAccounts}" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,96">
+          <StackPanel Spacing="12" Width="520" HorizontalAlignment="Left" Margin="0,0,0,96">
             <!-- Spotify -->
-            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.Spotify}" x:DataType="local:SpotifyAccount">
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="18" Padding="18,12" DataContext="{Binding Accounts.Spotify}" x:DataType="local:SpotifyAccount">
               <StackPanel Spacing="10">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <PathIcon Data="{StaticResource SpotifyLogo}" Foreground="{StaticResource SpotifyGreen}" Width="22" Height="22" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource SpotifyLogo}" Foreground="{StaticResource SpotifyGreen}" Width="22" Height="22" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="icon" Classes.on="{Binding ShowAdvanced}" Content="&#xE713;" Width="38" Height="38" FontSize="19" Command="{Binding ToggleAdvancedCommand}" ToolTip.Tip="Opciones avanzadas" AutomationProperties.Name="Opciones avanzadas de Spotify" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con Spotify" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cerrar sesión" Command="{Binding LogoutCommand}" IsVisible="{Binding Connected}" AutomationProperties.Name="Cerrar sesión de Spotify" />
+                  </StackPanel>
+                </Grid>
 
-                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
-                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de Spotify" />
-                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de Spotify" />
-                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" Height="38" FontSize="13" />
-                  </WrapPanel>
-                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                <StackPanel Spacing="10" IsVisible="{Binding ShowAdvanced}" Margin="0,4,0,2">
+                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                  <StackPanel Spacing="6" IsVisible="{Binding Connected}">
+                    <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                    <Button Classes="pill text" Height="36" Padding="14,0" FontSize="13" HorizontalAlignment="Left" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de Spotify" />
+                  </StackPanel>
+                  <StackPanel Spacing="8">
                     <TextBlock Text="Client ID personal (opcional, Web API)" FontWeight="Bold" FontSize="12" />
                     <TextBox Text="{Binding AdvancedClientId}" Classes="pillbox" PlaceholderText="Redirect URI: http://127.0.0.1:8989/login" />
                     <Button Classes="pill text" Content="Autorizar Web API" Command="{Binding ConnectWebApiCommand}" Height="36" FontSize="13" HorizontalAlignment="Left" />
                   </StackPanel>
-                </StackPanel>
-
-                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con Spotify" />
-                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
-                  </WrapPanel>
                 </StackPanel>
 
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding Message.Length}" />
@@ -341,41 +334,39 @@
             </Border>
 
             <!-- TIDAL -->
-            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.Tidal}" x:DataType="local:TidalAccount">
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="18" Padding="18,12" DataContext="{Binding Accounts.Tidal}" x:DataType="local:TidalAccount">
               <StackPanel Spacing="10">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <PathIcon Data="{StaticResource TidalLogo}" Width="22" Height="22" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource TidalLogo}" Foreground="{DynamicResource PowerBayText}" Width="22" Height="22" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="icon" Classes.on="{Binding ShowAdvanced}" Content="&#xE713;" Width="38" Height="38" FontSize="19" Command="{Binding ToggleAdvancedCommand}" ToolTip.Tip="Opciones avanzadas" AutomationProperties.Name="Opciones avanzadas de TIDAL" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con TIDAL" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cerrar sesión" Command="{Binding LogoutCommand}" IsVisible="{Binding Connected}" AutomationProperties.Name="Cerrar sesión de TIDAL" />
+                  </StackPanel>
+                </Grid>
 
-                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
-                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de TIDAL" />
-                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de TIDAL" />
-                  </WrapPanel>
-                </StackPanel>
+                <Border Background="{DynamicResource PowerBayRaised}" CornerRadius="14" Padding="14,10" IsVisible="{Binding HasDeviceCode}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="Código de dispositivo" FontSize="12" Foreground="{DynamicResource PowerBayText2}" />
+                    <WrapPanel ItemSpacing="12" LineSpacing="8">
+                      <SelectableTextBlock Text="{Binding UserCode}" FontSize="26" FontWeight="Bold" FontFeatures="+tnum" VerticalAlignment="Center" />
+                      <Button Classes="pill text" Content="Abrir link.tidal.com" Command="{Binding OpenVerificationUriCommand}" Height="36" FontSize="13" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
 
-                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
-                  <Border Background="{DynamicResource PowerBayRaised}" CornerRadius="16" Padding="14,10" IsVisible="{Binding HasDeviceCode}">
-                    <StackPanel Spacing="8">
-                      <TextBlock Text="Código de dispositivo" FontSize="12" Foreground="{DynamicResource PowerBayText2}" />
-                      <WrapPanel ItemSpacing="12" LineSpacing="8">
-                        <SelectableTextBlock Text="{Binding UserCode}" FontSize="26" FontWeight="Bold" FontFeatures="+tnum" VerticalAlignment="Center" />
-                        <Button Classes="pill text" Content="Abrir link.tidal.com" Command="{Binding OpenVerificationUriCommand}" Height="36" FontSize="13" />
-                      </WrapPanel>
-                    </StackPanel>
-                  </Border>
-
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con TIDAL" />
-                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
-                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" IsVisible="{Binding CanConnect}" Height="38" FontSize="13" />
-                  </WrapPanel>
-
-                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                <StackPanel Spacing="10" IsVisible="{Binding ShowAdvanced}" Margin="0,4,0,2">
+                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                  <StackPanel Spacing="6" IsVisible="{Binding Connected}">
+                    <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                    <Button Classes="pill text" Height="36" Padding="14,0" FontSize="13" HorizontalAlignment="Left" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de TIDAL" />
+                  </StackPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding !Connected}">
                     <TextBlock Text="Client ID (opcional)" FontWeight="Bold" FontSize="12" />
                     <TextBox Text="{Binding AdvancedClientId}" Classes="pillbox" PlaceholderText="Solo si no usás PB_TIDAL_CLIENT_ID ni cliamp" />
                     <TextBlock Text="Client Secret (opcional)" FontWeight="Bold" FontSize="12" />
@@ -389,32 +380,32 @@
               </StackPanel>
             </Border>
 
-            <!-- YouTube / YT Music -->
-            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="22" Padding="20,16" DataContext="{Binding Accounts.YouTube}" x:DataType="local:YouTubeAccount">
+            <!-- YouTube Music -->
+            <Border Background="{DynamicResource PowerBayPanel}" CornerRadius="18" Padding="18,12" DataContext="{Binding Accounts.YouTube}" x:DataType="local:YouTubeAccount">
               <StackPanel Spacing="10">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <TextBlock Text="&#xE714;" FontFamily="{StaticResource Glyphs}" FontSize="22" Foreground="#FF5A52" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-                </StackPanel>
-                <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE714;" FontFamily="{StaticResource Glyphs}" FontSize="22" Foreground="#FF5A52" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="icon" Classes.on="{Binding ShowAdvanced}" Content="&#xE713;" Width="38" Height="38" FontSize="19" Command="{Binding ToggleAdvancedCommand}" ToolTip.Tip="Opciones avanzadas" AutomationProperties.Name="Opciones avanzadas de YouTube Music" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con YouTube Music" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
+                    <Button Classes="pill text" Height="38" Padding="16,0" FontSize="13.5" Content="Cerrar sesión" Command="{Binding LogoutCommand}" IsVisible="{Binding Connected}" AutomationProperties.Name="Cerrar sesión de YouTube Music" />
+                  </StackPanel>
+                </Grid>
 
-                <StackPanel Spacing="10" IsVisible="{Binding Connected}">
-                  <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <Button Classes="pill text" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de YouTube" />
-                    <Button Classes="pill text" Content="Cerrar sesión" Command="{Binding LogoutCommand}" AutomationProperties.Name="Cerrar sesión de YouTube" />
-                  </WrapPanel>
-                </StackPanel>
-
-                <StackPanel Spacing="10" IsVisible="{Binding !Connected}">
-                  <WrapPanel ItemSpacing="10" LineSpacing="10">
-                    <ComboBox ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser}" MinWidth="136" ToolTip.Tip="Navegador con sesión de YouTube abierta" AutomationProperties.Name="Navegador para YouTube" />
-                    <Button Classes="pill text" Content="{Binding ConnectLabel}" Command="{Binding ConnectCommand}" IsVisible="{Binding CanConnect}" AutomationProperties.Name="Conectar con YouTube" />
-                    <Button Classes="pill text" Content="Cancelar" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" />
-                    <Button Classes="pill text" Content="Opciones avanzadas" Command="{Binding ToggleAdvancedCommand}" IsVisible="{Binding CanConnect}" Height="38" FontSize="13" />
-                  </WrapPanel>
-                  <StackPanel Spacing="8" IsVisible="{Binding ShowAdvanced}">
+                <StackPanel Spacing="10" IsVisible="{Binding ShowAdvanced}" Margin="0,4,0,2">
+                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" TextWrapping="Wrap" />
+                  <StackPanel Spacing="6" IsVisible="{Binding Connected}">
+                    <TextBlock Text="{Binding ConnectedText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TierLabel}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding TierLabel.Length}" />
+                    <Button Classes="pill text" Height="36" Padding="14,0" FontSize="13" HorizontalAlignment="Left" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de YouTube Music" />
+                  </StackPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding !Connected}">
+                    <TextBlock Text="Navegador" FontWeight="Bold" FontSize="12" />
+                    <ComboBox ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser}" MinWidth="160" ToolTip.Tip="Navegador con sesión de YouTube abierta" AutomationProperties.Name="Navegador para YouTube" />
                     <TextBlock Text="Ruta a cookies.txt (opcional)" FontWeight="Bold" FontSize="12" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBox Text="{Binding CookiesFilePath}" Classes="pillbox" PlaceholderText="C:\ruta\cookies.txt" />
@@ -502,8 +493,7 @@
             <ToggleButton Classes="filterpill" Content="Listas" IsChecked="{Binding IsFilterPlaylists, Mode=OneWay}" Command="{Binding SetFilterCommand}" CommandParameter="Playlists" IsVisible="{Binding ShowNonTrackFilters}" />
           </WrapPanel>
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8" IsVisible="{Binding ShowPlaylistTools}">
-            <TextBox Classes="pillbox" Width="270" Text="{Binding NewPlaylistName}" PlaceholderText="Nombre de la nueva lista…" />
-            <Button Classes="pill text" Content="Crear lista" Command="{Binding CreatePlaylistCommand}" />
+            <Button Name="OpenCreatePlaylistButton" Classes="pill text" Content="+  Crear lista" Command="{Binding OpenCreatePlaylistDialogCommand}" AutomationProperties.Name="Crear lista" />
           </StackPanel>
           <TextBlock DockPanel.Dock="Top" Text="{Binding Status}" Foreground="{DynamicResource PowerBayMuted}" FontSize="12" Margin="4,0,0,6" IsVisible="{Binding Status.Length}" />
 
@@ -534,7 +524,10 @@
                         <TextBlock Classes="row3" Text="{Binding Meta}" FontFeatures="+tnum" />
                       </StackPanel>
                     </StackPanel>
-                    <Button Grid.Column="2" Classes="favbtn" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}" Click="OnTrackFavoriteClick" ToolTip.Tip="{Binding FavoriteTip}" AutomationProperties.Name="{Binding FavoriteTip}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                      <Button Classes="favbtn" Content="&#xE710;" Foreground="{DynamicResource PowerBayText2}" Click="OnTrackAddToPlaylistClick" ToolTip.Tip="Agregar a lista" AutomationProperties.Name="Agregar a lista" VerticalAlignment="Center" />
+                      <Button Classes="favbtn" Content="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}" Click="OnTrackFavoriteClick" ToolTip.Tip="{Binding FavoriteTip}" AutomationProperties.Name="{Binding FavoriteTip}" VerticalAlignment="Center" />
+                    </StackPanel>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -584,7 +577,7 @@
       </Border>
 
       <!-- barra flotante: Biblioteca · Ecualizador · Buscar · Menú -->
-      <Border Grid.Row="1" Background="{DynamicResource PowerBayBar}" CornerRadius="34" Height="68" MaxWidth="560" Margin="22,10,14,18" BoxShadow="0 8 30 0 #66000000">
+      <Border Grid.Row="1" Background="{DynamicResource PowerBayBar}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1" CornerRadius="32" Height="64" MaxWidth="540" Margin="22,10,14,18" BoxShadow="0 8 28 0 #38000000">
         <Grid ColumnDefinitions="*,*,*,*" Margin="6">
           <Button Grid.Column="0" Classes="tab" Classes.on="{Binding IsTabLibrary}" Command="{Binding GoHomeCommand}" ToolTip.Tip="Biblioteca" AutomationProperties.Name="Biblioteca">
             <Viewbox Width="28" Height="28"><Canvas Width="24" Height="24"><Path Fill="{Binding $parent[Button].Foreground}" Data="M5.6,3 h3.3 a2.6,2.6 0 0 1 2.6,2.6 v3.3 a2.6,2.6 0 0 1 -2.6,2.6 h-3.3 a2.6,2.6 0 0 1 -2.6,-2.6 v-3.3 a2.6,2.6 0 0 1 2.6,-2.6 z M15.1,3 h3.3 a2.6,2.6 0 0 1 2.6,2.6 v3.3 a2.6,2.6 0 0 1 -2.6,2.6 h-3.3 a2.6,2.6 0 0 1 -2.6,-2.6 v-3.3 a2.6,2.6 0 0 1 2.6,-2.6 z M5.6,12.5 h3.3 a2.6,2.6 0 0 1 2.6,2.6 v3.3 a2.6,2.6 0 0 1 -2.6,2.6 h-3.3 a2.6,2.6 0 0 1 -2.6,-2.6 v-3.3 a2.6,2.6 0 0 1 2.6,-2.6 z M15.1,12.5 h3.3 a2.6,2.6 0 0 1 2.6,2.6 v3.3 a2.6,2.6 0 0 1 -2.6,2.6 h-3.3 a2.6,2.6 0 0 1 -2.6,-2.6 v-3.3 a2.6,2.6 0 0 1 2.6,-2.6 z" /></Canvas></Viewbox>
@@ -629,6 +622,141 @@
           </ListBox>
         </DockPanel>
       </Border>
+    </Grid>
+
+    <!-- ===== Panel integrado Crear lista (modal dentro de la app, sin ventana OS aparte) ===== -->
+    <Grid Name="CreatePlaylistOverlay" Grid.Column="0" Grid.ColumnSpan="2" ZIndex="60" IsVisible="{Binding ShowCreatePlaylist}">
+      <Border Name="CreatePlaylistBackdrop" Background="{DynamicResource PowerBayOverlay}" />
+      <Border Width="590" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="{DynamicResource PowerBayBg}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
+              CornerRadius="22" Padding="24,20" BoxShadow="0 20 60 0 #B0000000">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="12">
+          <!-- Cabecera -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Crear lista" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="icon" Width="36" Height="36" CornerRadius="18" FontSize="14" Content="&#xE711;" Command="{Binding CloseCreatePlaylistCommand}" ToolTip.Tip="Cerrar" AutomationProperties.Name="Cerrar" />
+          </Grid>
+
+          <!-- Nombre -->
+          <StackPanel Grid.Row="1" Spacing="6">
+            <TextBlock Text="Nombre de la lista" FontSize="13" FontWeight="Bold" />
+            <TextBox Name="CreatePlaylistNameBox" Classes="pillbox" Text="{Binding CpName}" PlaceholderText="Ej: Para entrenar, Chill, Favoritas…" AutomationProperties.Name="Nombre de la lista" />
+          </StackPanel>
+
+          <!-- Tipo: All | Local | Spotify | TIDAL | YouTube -->
+          <StackPanel Grid.Row="2" Spacing="6">
+            <TextBlock Text="Tipo de lista" FontSize="13" FontWeight="Bold" />
+            <Border CornerRadius="21" Background="{DynamicResource PowerBayPanel}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1" Padding="4">
+              <Grid ColumnDefinitions="*,*,*,*,*" ColumnSpacing="2">
+                <ToggleButton Grid.Column="0" Classes="soundtab" Content="Todas" IsChecked="{Binding IsCpAll, Mode=OneWay}" Command="{Binding SetCpTargetCommand}" CommandParameter="All" />
+                <ToggleButton Grid.Column="1" Classes="soundtab" Content="Local" IsChecked="{Binding IsCpLocal, Mode=OneWay}" Command="{Binding SetCpTargetCommand}" CommandParameter="Local" />
+                <ToggleButton Grid.Column="2" Classes="soundtab" Content="Spotify" IsChecked="{Binding IsCpSpotify, Mode=OneWay}" Command="{Binding SetCpTargetCommand}" CommandParameter="Spotify" />
+                <ToggleButton Grid.Column="3" Classes="soundtab" Content="TIDAL" IsChecked="{Binding IsCpTidal, Mode=OneWay}" Command="{Binding SetCpTargetCommand}" CommandParameter="Tidal" />
+                <ToggleButton Grid.Column="4" Classes="soundtab" Content="YouTube" IsChecked="{Binding IsCpYouTube, Mode=OneWay}" Command="{Binding SetCpTargetCommand}" CommandParameter="YouTube" />
+              </Grid>
+            </Border>
+            <TextBlock Text="{Binding CpHint}" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- Agregar canciones -->
+          <StackPanel Grid.Row="3" Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Agregar canciones" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding CpCountText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Name="CreatePlaylistSearchBox" Classes="pillbox" Height="40" Text="{Binding CpSearch}" PlaceholderText="Buscar canciones para agregar…" AutomationProperties.Name="Buscar canciones para agregar" />
+              <Button Grid.Column="1" Classes="pill text" Height="40" Padding="16,0" FontSize="13" Content="Buscar" Command="{Binding SearchCpTracksCommand}" IsVisible="{Binding ShowCpSearchButton}" />
+            </Grid>
+          </StackPanel>
+
+          <!-- Lista de resultados seleccionables -->
+          <Border Grid.Row="4" Background="{DynamicResource PowerBayPanel}" CornerRadius="18" Padding="6" MinHeight="180" MaxHeight="240">
+            <ListBox Name="CreatePlaylistTrackList" ItemsSource="{Binding CpTracks}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:PickableTrackItem">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="4,3">
+                    <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource PowerBayRaised}" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding CheckGlyph}" FontFamily="{StaticResource Glyphs}" FontSize="13" Foreground="{DynamicResource PowerBayText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Foreground="{DynamicResource PowerBayText2}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="2" CornerRadius="8" Padding="7,2" Background="{DynamicResource PowerBayRaised}" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Border Width="6" Height="6" CornerRadius="3" Background="{Binding SourceBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SourceBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource PowerBayText2}" />
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Grid.Column="3" Text="{Binding Duration}" FontSize="12" FontFeatures="+tnum" Foreground="{DynamicResource PowerBayText3}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
+
+          <!-- Pie -->
+          <Grid Grid.Row="5" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="{Binding CpStatus}" FontSize="12" Foreground="{DynamicResource PowerBayWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="pill text" Height="42" Padding="18,0" FontSize="13.5" Content="Cancelar" Command="{Binding CloseCreatePlaylistCommand}" />
+              <Button Classes="pill text primary" Height="42" Padding="20,0" FontSize="13.5" Content="Crear lista" Command="{Binding SubmitCreatePlaylistCommand}" IsEnabled="{Binding !CreatingPlaylist}" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- ===== Panel integrado Elegir preset EQ (mismo estilo modal centrado que Crear lista) ===== -->
+    <Grid Name="PresetSheetOverlay" Grid.Column="0" Grid.ColumnSpan="2" ZIndex="60" DataContext="{Binding Sound}" x:DataType="local:SoundViewModel" IsVisible="{Binding SheetOpen}">
+      <Border Name="PresetSheetBackdrop" Background="{DynamicResource PowerBayOverlay}" />
+      <Border Width="590" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Background="{DynamicResource PowerBayBg}" BorderBrush="{DynamicResource PowerBayBorder}" BorderThickness="1"
+              CornerRadius="22" Padding="24,20" BoxShadow="0 20 60 0 #B0000000">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="12">
+          <!-- Cabecera -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Elegir preset" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="icon" Width="36" Height="36" CornerRadius="18" FontSize="14" Content="&#xE711;" Command="{Binding CloseSheetCommand}" ToolTip.Tip="Cerrar" AutomationProperties.Name="Cerrar" />
+          </Grid>
+
+          <!-- Buscador -->
+          <TextBox Grid.Row="1" Classes="pillbox" Height="40" Text="{Binding SearchText}" PlaceholderText="{Binding CatalogSize, StringFormat='Buscar preset o auricular ({0:N0} en AutoEq)…'}" AutomationProperties.Name="Buscar preset o auricular" />
+
+          <!-- Filtros -->
+          <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="8">
+            <ToggleButton Classes="filterpill" Content="Míos" IsChecked="{Binding FilterUser}" />
+            <ToggleButton Classes="filterpill" Content="Incluidos" IsChecked="{Binding FilterBuiltin}" />
+            <ToggleButton Classes="filterpill" Content="AutoEq" IsChecked="{Binding FilterAutoEq}" />
+            <ToggleButton Classes="filterpill" Content="Gráfico" IsChecked="{Binding FilterGraphic}" />
+            <ToggleButton Classes="filterpill" Content="Paramétrico" IsChecked="{Binding FilterParametric}" />
+            <Button Classes="pill text" Height="34" Padding="14,0" FontSize="12.5" Content="Limpiar filtros" Command="{Binding ResetFiltersCommand}" />
+          </WrapPanel>
+
+          <TextBlock Grid.Row="3" Text="{Binding SearchInfo}" FontSize="12" Foreground="{DynamicResource PowerBayMuted}" IsVisible="{Binding SearchInfo.Length}" />
+
+          <!-- Lista de presets (visible inmediatamente) -->
+          <Border Grid.Row="4" Background="{DynamicResource PowerBayPanel}" CornerRadius="18" Padding="6" MinHeight="240" MaxHeight="360">
+            <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding PickedRow}" Background="Transparent">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:PresetRow">
+                  <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="14" MinHeight="46">
+                    <TextBlock Grid.ColumnSpan="3" Text="{Binding Title}" IsVisible="{Binding IsHeader}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource PowerBayText2}" Margin="4,10,0,0" />
+                    <local:EqCurve Compact="True" Width="120" Height="40" Db="{Binding Thumb}" IsVisible="{Binding IsItem}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" IsVisible="{Binding IsItem}" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource PowerBayText2}" IsVisible="{Binding HasSubtitle}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="&#xE73E;" FontFamily="{StaticResource Glyphs}" FontSize="18" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
     </Grid>
   </Grid>
 </Window>

@@ -3,19 +3,46 @@
              x:Class="PowerBay.App.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
-    <!-- Paleta por defecto (ThemeService la reemplaza al arrancar según el tema guardado). -->
+    <!-- Paleta por defecto (ThemeService la reemplaza al arrancar según el tema y acento guardados). -->
     <SolidColorBrush x:Key="PowerBayBg" Color="#0B0B0B" />
-    <SolidColorBrush x:Key="PowerBayPanel" Color="#181818" />
-    <SolidColorBrush x:Key="PowerBayBar" Color="#1C1C1C" />
-    <SolidColorBrush x:Key="PowerBayBorder" Color="#3A3A3A" />
-    <SolidColorBrush x:Key="PowerBayRaised" Color="#242424" />
-    <SolidColorBrush x:Key="PowerBayRaised2" Color="#323232" />
+    <SolidColorBrush x:Key="PowerBayPanel" Color="#151517" />
+    <SolidColorBrush x:Key="PowerBayBar" Color="#1B1B1E" />
+    <SolidColorBrush x:Key="PowerBayBorder" Color="#323238" />
+    <SolidColorBrush x:Key="PowerBayBorderSubtle" Color="#17FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayRaised" Color="#232327" />
+    <SolidColorBrush x:Key="PowerBayRaised2" Color="#2F2F35" />
+    <SolidColorBrush x:Key="PowerBayText" Color="#F5F5F7" />
+    <SolidColorBrush x:Key="PowerBayText2" Color="#A6A8B1" />
+    <SolidColorBrush x:Key="PowerBayText3" Color="#727580" />
+    <SolidColorBrush x:Key="PowerBayMuted" Color="#9A9CA6" />
+    <SolidColorBrush x:Key="PowerBayTitleBarBg" Color="#0F0F11" />
+    <SolidColorBrush x:Key="PowerBayPlayerBg" Color="#121214" />
+    <SolidColorBrush x:Key="PowerBayPlayerSurface" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayPlayerSurfaceHover" Color="#26FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayPlayerBorder" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="PowerBayScrimTop" Color="#380C0C0E" />
+    <SolidColorBrush x:Key="PowerBayScrimBottom" Color="#EB0C0C0E" />
+    <LinearGradientBrush x:Key="PowerBayPlayerScrim" StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Color="#380C0C0E" Offset="0" />
+      <GradientStop Color="#EB0C0C0E" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PowerBayCoverFallback" Color="#242428" />
+    <SolidColorBrush x:Key="PowerBayCoverGlyph" Color="#44FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayWaveTodo" Color="#42FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayWaveHover" Color="#8FFFFFFF" />
+    <SolidColorBrush x:Key="PowerBayOverlay" Color="#CC000000" />
+    <SolidColorBrush x:Key="PowerBaySuccess" Color="#22C55E" />
+    <SolidColorBrush x:Key="PowerBayWarning" Color="#E5A00D" />
+    <SolidColorBrush x:Key="PowerBayDanger" Color="#EF4444" />
+    <SolidColorBrush x:Key="PowerBayLike" Color="#FF8A95" />
+    <SolidColorBrush x:Key="PowerBayLikeSoft" Color="#38E0707A" />
+    <SolidColorBrush x:Key="PowerBayLikeBorder" Color="#73E0707A" />
     <SolidColorBrush x:Key="PowerBayAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PowerBayAccentHover" Color="#E6E6E6" />
     <SolidColorBrush x:Key="PowerBayAccentText" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="PowerBayText2" Color="#A8A8A8" />
-    <SolidColorBrush x:Key="PowerBayText3" Color="#707070" />
-    <SolidColorBrush x:Key="PowerBayMuted" Color="#9A9A9A" />
+    <SolidColorBrush x:Key="PowerBayAccentFg" Color="#0B0B0B" />
+    <SolidColorBrush x:Key="PowerBayAccentSoft" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="PowerBayAccentBorder" Color="#66FFFFFF" />
     <FontFamily x:Key="Glyphs">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <!-- Ícono de Spotify tal cual lo publica Simple Icons 16.40.0 (CC0; la marca es de Spotify). Sus pautas piden no deformarlo y usarlo en verde, blanco o negro. -->
     <StreamGeometry x:Key="SpotifyLogo">M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z</StreamGeometry>
@@ -28,7 +55,7 @@
 
     <!-- Botón de icono plano (glifos Segoe) -->
     <!-- Movimiento: ~100-270 ms, desaceleración; pulsación = escala 0.94 -->
-    <Style Selector="Button.icon, Button.pill, Button.tab, Button.pghost, Button.putil, Button.transport-primary, Button.transport-mid, Button.quality-badge">
+    <Style Selector="Button.icon, Button.backbtn, Button.pill, Button.tab, Button.pghost, Button.putil, Button.transport-primary, Button.transport-mid, Button.quality-badge">
       <Setter Property="RenderTransformOrigin" Value="50%,50%" />
       <Setter Property="Transitions">
         <Transitions>
@@ -37,14 +64,31 @@
         </Transitions>
       </Setter>
     </Style>
-    <Style Selector="Button.icon:pressed, Button.pill:pressed, Button.tab:pressed, Button.pghost:pressed, Button.putil:pressed, Button.transport-primary:pressed, Button.transport-mid:pressed, Button.quality-badge:pressed">
+    <Style Selector="Button.icon:pressed, Button.backbtn:pressed, Button.pill:pressed, Button.tab:pressed, Button.pghost:pressed, Button.putil:pressed, Button.transport-primary:pressed, Button.transport-mid:pressed, Button.quality-badge:pressed">
       <Setter Property="RenderTransform" Value="scale(0.94)" />
     </Style>
-    <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter, Button.tab /template/ ContentPresenter#PART_ContentPresenter, Button.pghost /template/ ContentPresenter#PART_ContentPresenter, Button.putil /template/ ContentPresenter#PART_ContentPresenter, Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter, Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter, Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter, Button.meta-link /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.backbtn /template/ ContentPresenter#PART_ContentPresenter, Button.pill /template/ ContentPresenter#PART_ContentPresenter, Button.tab /template/ ContentPresenter#PART_ContentPresenter, Button.pghost /template/ ContentPresenter#PART_ContentPresenter, Button.putil /template/ ContentPresenter#PART_ContentPresenter, Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter, Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter, Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter, Button.meta-link /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Transitions">
         <Transitions><BrushTransition Property="Background" Duration="0:0:0.14" /></Transitions>
       </Setter>
     </Style>
+    <Style Selector="Button.backbtn">
+      <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="22" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayBorder}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.backbtn /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="22" /></Style>
+    <Style Selector="Button.backbtn:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
     <Style Selector="Button.icon">
       <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
       <Setter Property="FontSize" Value="18" />
@@ -73,10 +117,13 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="23" /></Style>
+    <Style Selector="Button.pill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="22" /></Style>
     <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
     <Style Selector="Button.pill.on"><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /></Style>
-    <Style Selector="Button.pill.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
+    <Style Selector="Button.pill.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentSoft}" /></Style>
+    <Style Selector="Button.pill.primary"><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="Button.pill.primary /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="Button.pill.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentHover}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
     <Style Selector="Button.pill.text"><Setter Property="FontFamily" Value="Inter" /></Style>
 
     <!-- Acciones secundarias del reproductor (Like/Dislike, Shuffle/Repeat, ±10 s, Silencio) -->
@@ -87,7 +134,7 @@
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="18" />
-      <Setter Property="Foreground" Value="#C8FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="BorderThickness" Value="1" />
@@ -96,12 +143,12 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.pghost /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /></Style>
-    <Style Selector="Button.pghost:pointerover"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="Button.pghost:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#20FFFFFF" /></Style>
-    <Style Selector="Button.pghost.on"><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#38FFFFFF" /></Style>
-    <Style Selector="Button.pghost.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2EFFFFFF" /></Style>
-    <Style Selector="Button.pghost.like.on"><Setter Property="Foreground" Value="#FF8A95" /><Setter Property="BorderBrush" Value="#73E0707A" /></Style>
-    <Style Selector="Button.pghost.like.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#38E0707A" /></Style>
+    <Style Selector="Button.pghost:pointerover"><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /></Style>
+    <Style Selector="Button.pghost:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurfaceHover}" /></Style>
+    <Style Selector="Button.pghost.on"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentText}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccentBorder}" /></Style>
+    <Style Selector="Button.pghost.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentSoft}" /></Style>
+    <Style Selector="Button.pghost.like.on"><Setter Property="Foreground" Value="{DynamicResource PowerBayLike}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayLikeBorder}" /></Style>
+    <Style Selector="Button.pghost.like.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayLikeSoft}" /></Style>
 
     <!-- Utilidades del reproductor (Visualizador, Letras, Marcador, Temporizador) -->
     <Style Selector="Button.putil">
@@ -111,20 +158,20 @@
       <Setter Property="MinWidth" Value="44" />
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="CornerRadius" Value="18" />
-      <Setter Property="Foreground" Value="#C8FFFFFF" />
-      <Setter Property="Background" Value="#16FFFFFF" />
-      <Setter Property="BorderBrush" Value="#18FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayPlayerBorder}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.putil /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /><Setter Property="Background" Value="#16FFFFFF" /></Style>
-    <Style Selector="Button.putil:pointerover"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="Button.putil:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#28FFFFFF" /></Style>
-    <Style Selector="Button.putil.on"><Setter Property="Foreground" Value="#0B0B0B" /><Setter Property="BorderBrush" Value="#EBFFFFFF" /></Style>
-    <Style Selector="Button.putil.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#EBFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
-    <Style Selector="Button.putil.on:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FFFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+    <Style Selector="Button.putil /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" /></Style>
+    <Style Selector="Button.putil:pointerover"><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /></Style>
+    <Style Selector="Button.putil:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurfaceHover}" /></Style>
+    <Style Selector="Button.putil.on"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /></Style>
+    <Style Selector="Button.putil.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="Button.putil.on:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentHover}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
 
     <!-- Botones de transporte: jerarquía armónica separada de la forma de onda -->
     <Style Selector="Button.transport-primary">
@@ -134,14 +181,14 @@
       <Setter Property="Height" Value="56" />
       <Setter Property="CornerRadius" Value="28" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Foreground" Value="#0B0B0B" />
-      <Setter Property="Background" Value="#FFFFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayAccent}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="28" /><Setter Property="Background" Value="#FFFFFFFF" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
-    <Style Selector="Button.transport-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#FFEBEBEB" /><Setter Property="Foreground" Value="#0B0B0B" /></Style>
+    <Style Selector="Button.transport-primary /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="28" /><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="Button.transport-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentHover}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
 
     <Style Selector="Button.transport-mid">
       <Setter Property="FontFamily" Value="{StaticResource Glyphs}" />
@@ -150,16 +197,16 @@
       <Setter Property="Height" Value="42" />
       <Setter Property="CornerRadius" Value="21" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="Background" Value="#18FFFFFF" />
-      <Setter Property="BorderBrush" Value="#14FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText}" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayPlayerBorder}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="21" /><Setter Property="Background" Value="#18FFFFFF" /></Style>
-    <Style Selector="Button.transport-mid:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#2EFFFFFF" /></Style>
+    <Style Selector="Button.transport-mid /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="21" /><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" /></Style>
+    <Style Selector="Button.transport-mid:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurfaceHover}" /></Style>
 
     <!-- Enlaces interactivos de artista y álbum bajo el título -->
     <Style Selector="Button.meta-link">
@@ -168,7 +215,7 @@
       <Setter Property="Padding" Value="4,2" />
       <Setter Property="Margin" Value="-4,-2" />
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Foreground" Value="#B8FFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
       <Setter Property="FontSize" Value="13.5" />
       <Setter Property="FontWeight" Value="Medium" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -176,49 +223,50 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.meta-link /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="6" /><Setter Property="Background" Value="Transparent" /></Style>
-    <Style Selector="Button.meta-link:pointerover"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="Button.meta-link:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#18FFFFFF" /></Style>
+    <Style Selector="Button.meta-link:pointerover"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentText}" /></Style>
+    <Style Selector="Button.meta-link:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" /></Style>
 
     <!-- Badge de calidad de audio (formato · bits/kHz · DSP · WASAPI), clicable a Sonido -->
     <Style Selector="Button.quality-badge">
       <Setter Property="Height" Value="28" />
-      <Setter Property="Padding" Value="11,0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="CornerRadius" Value="14" />
-      <Setter Property="Background" Value="#14FFFFFF" />
-      <Setter Property="BorderBrush" Value="#24FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayPlayerBorder}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Foreground" Value="#DCFFFFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText}" />
       <Setter Property="FontSize" Value="11.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="14" /><Setter Property="Background" Value="#14FFFFFF" /></Style>
-    <Style Selector="Button.quality-badge:pointerover"><Setter Property="Foreground" Value="White" /><Setter Property="BorderBrush" Value="#42FFFFFF" /></Style>
-    <Style Selector="Button.quality-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#24FFFFFF" /></Style>
+    <Style Selector="Button.quality-badge /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="14" /><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurface}" /></Style>
+    <Style Selector="Button.quality-badge:pointerover"><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccentBorder}" /></Style>
+    <Style Selector="Button.quality-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPlayerSurfaceHover}" /></Style>
 
     <!-- Pestañas de la barra flotante -->
     <Style Selector="Button.tab">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#8A8A8A" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.tab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="30" /></Style>
-    <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#22FFFFFF" /></Style>
-    <Style Selector="Button.tab.on"><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.tab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="28" /></Style>
+    <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="Button.tab.on"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentText}" /></Style>
+    <Style Selector="Button.tab.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentSoft}" /></Style>
 
     <!-- Interruptores en píldora (Equ / Tone / Limit) -->
     <Style Selector="ToggleButton.pillchk">
       <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontSize" Value="16" />
       <Setter Property="MinWidth" Value="92" />
-      <Setter Property="Height" Value="46" />
-      <Setter Property="CornerRadius" Value="23" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="CornerRadius" Value="22" />
       <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource PowerBayBorder}" />
@@ -226,10 +274,10 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="ToggleButton.pillchk /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="23" /></Style>
-    <Style Selector="ToggleButton.pillchk:checked"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="ToggleButton.pillchk:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayRaised2}" /></Style>
-    <Style Selector="ToggleButton.pillchk:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayBorder}" /></Style>
+    <Style Selector="ToggleButton.pillchk /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="22" /></Style>
+    <Style Selector="ToggleButton.pillchk:checked"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="ToggleButton.pillchk:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="ToggleButton.pillchk:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentHover}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
 
     <!-- Filtros compactos del buscador (Canciones · Álbumes · Artistas · Listas) -->
     <Style Selector="ToggleButton.filterpill">
@@ -247,26 +295,96 @@
     </Style>
     <Style Selector="ToggleButton.filterpill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="17" /></Style>
     <Style Selector="ToggleButton.filterpill:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
-    <Style Selector="ToggleButton.filterpill:checked"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="ToggleButton.filterpill:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayRaised2}" /></Style>
+    <Style Selector="ToggleButton.filterpill:checked"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+    <Style Selector="ToggleButton.filterpill:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccent}" /><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentFg}" /></Style>
+
+    <!-- Botón compacto de Cola en cabecera (ícono de lista musical + contador circular) -->
+    <Style Selector="Button.queuepill">
+      <Setter Property="Height" Value="42" />
+      <Setter Property="Padding" Value="14,0,8,0" />
+      <Setter Property="CornerRadius" Value="21" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayPanel}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    </Style>
+    <Style Selector="Button.queuepill /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="21" /><Setter Property="Background" Value="{DynamicResource PowerBayPanel}" /></Style>
+    <Style Selector="Button.queuepill:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="Button.queuepill:pressed"><Setter Property="RenderTransform" Value="scale(0.95)" /></Style>
+    <Style Selector="Button.queuepill.on"><Setter Property="BorderBrush" Value="{DynamicResource PowerBayAccent}" /></Style>
+    <Style Selector="Button.queuepill.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
 
     <!-- Segmentos del filtro de Biblioteca (Todas · Local · Spotify · TIDAL · YT) -->
     <Style Selector="ToggleButton.segment">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="14,0" />
-      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="15,0" />
+      <Setter Property="CornerRadius" Value="17" />
       <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
     </Style>
-    <Style Selector="ToggleButton.segment /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="16" /></Style>
+    <Style Selector="ToggleButton.segment /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="17" /></Style>
     <Style Selector="ToggleButton.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
-    <Style Selector="ToggleButton.segment:checked"><Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="Bold" /></Style>
-    <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /></Style>
+    <Style Selector="ToggleButton.segment:checked"><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="ToggleButton.segment:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /></Style>
+
+    <!-- Pestañas segmentadas de ancho completo en Sonido (Ecualizador · Knobs · Reverb) -->
+    <Style Selector="ToggleButton.soundtab">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13.5" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText2}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="ToggleButton.soundtab /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="18" /></Style>
+    <Style Selector="ToggleButton.soundtab:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="ToggleButton.soundtab:checked"><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="ToggleButton.soundtab:checked /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised2}" /><Setter Property="Foreground" Value="{DynamicResource PowerBayText}" /></Style>
+
+    <!-- Botones verticales +/- de bandas del ecualizador -->
+    <Style Selector="Button.eqstep">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="96" />
+      <Setter Property="CornerRadius" Value="23" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="FontSize" Value="26" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource PowerBayText}" />
+      <Setter Property="Background" Value="{DynamicResource PowerBayPanel}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PowerBayBorder}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    </Style>
+    <Style Selector="Button.eqstep /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="CornerRadius" Value="23" /><Setter Property="Background" Value="{DynamicResource PowerBayPanel}" /></Style>
+    <Style Selector="Button.eqstep:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="Button.eqstep:pressed"><Setter Property="RenderTransform" Value="scale(0.95)" /></Style>
+    <Style Selector="Button.eqstep:disabled"><Setter Property="Opacity" Value="0.38" /></Style>
+
+    <!-- Slider de volumen con el color de acento activo -->
+    <Style Selector="Slider /template/ RepeatButton#PART_DecreaseButton">
+      <Setter Property="Background" Value="{DynamicResource PowerBayAccent}" />
+    </Style>
+    <Style Selector="Slider /template/ Thumb">
+      <Setter Property="Background" Value="{DynamicResource PowerBayAccent}" />
+    </Style>
 
     <!-- Tarjetas de Acceso rápido (Inicio): superficie única sin doble borde -->
     <Style Selector="Button.qacard">
@@ -340,19 +458,19 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <!-- Filas de lista: sin caja, solo un fondo suave al seleccionar -->
+    <!-- Filas de lista: sin caja, solo un fondo suave del acento al seleccionar -->
     <Style Selector="ListBoxItem">
       <Setter Property="Padding" Value="6,4" />
-      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="CornerRadius" Value="14" />
     </Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentSoft}" /></Style>
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayPanel}" /></Style>
-    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayRaised}" /></Style>
+    <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource PowerBayAccentSoft}" /></Style>
 
-    <!-- Letras: la línea activa en blanco, el resto atenuado, sin caja de selección -->
+    <!-- Letras: la línea activa en color de acento, el resto atenuado, sin caja de selección -->
     <Style Selector="ListBox.lyrics ListBoxItem"><Setter Property="Foreground" Value="{DynamicResource PowerBayText3}" /><Setter Property="HorizontalContentAlignment" Value="Center" /></Style>
-    <Style Selector="ListBox.lyrics ListBoxItem:selected"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="ListBox.lyrics ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="ListBox.lyrics ListBoxItem:selected"><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentText}" /></Style>
+    <Style Selector="ListBox.lyrics ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{DynamicResource PowerBayAccentText}" /></Style>
     <Style Selector="ListBox.lyrics ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
 
     <!-- Texto -->

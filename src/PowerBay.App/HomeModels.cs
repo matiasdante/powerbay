@@ -9,6 +9,30 @@ namespace PowerBay.App;
 
 public enum HomeSource { All, Local, Spotify, Tidal, YouTube }
 
+public enum PlaylistTarget { All, Local, Spotify, Tidal, YouTube }
+
+public sealed record PlaylistTargetOption(PlaylistTarget Target, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>Fila seleccionable de canción dentro del panel integrado Crear lista.</summary>
+public sealed partial class PickableTrackItem(TrackRow row, bool isSelected = false) : ObservableObject
+{
+    public TrackRow Row { get; } = row;
+    public string Key => Row.Id > 0 ? $"local:{Row.Id}" : Row.Path;
+    public string Title => Row.Title;
+    public string Subtitle => string.Join(" · ", new[] { Row.Artist, Row.Album }.Where(s => !string.IsNullOrWhiteSpace(s)));
+    public string Duration => TrackItem.Fmt(TimeSpan.FromMilliseconds(Row.PlayDurationMs));
+    public string SourceId => RemoteTrack.ParseUri(Row.Path)?.Service ?? "local";
+    public string SourceBadge => SourceBadgeHelper.Label(SourceId);
+    public IBrush SourceBrush => SourceBadgeHelper.Brush(SourceId);
+
+    [ObservableProperty] private bool _isSelected = isSelected;
+    public string CheckGlyph => IsSelected ? "\uE73E" : "\uE710";
+    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(CheckGlyph));
+}
+
 public enum QuickAccessKind { Playlist, YouTubeTrack, LocalFolder }
 
 public enum FavoriteKind { Playlist, Album, Artist, Track }
@@ -17,14 +41,16 @@ public static class SourceBadgeHelper
 {
     public static string Label(string sourceId) => sourceId switch
     {
+        "universal" => Loc.T("Universal"),
         "spotify" => "Spotify",
         "tidal" => "TIDAL",
         "yt" => "YouTube",
-        _ => "Local",
+        _ => Loc.T("Local"),
     };
 
     public static IBrush Brush(string sourceId) => SolidColorBrush.Parse(sourceId switch
     {
+        "universal" => "#45B39D",
         "spotify" => "#1ED760",
         "tidal" => "#6EB5D8",
         "yt" => "#FF5A52",
