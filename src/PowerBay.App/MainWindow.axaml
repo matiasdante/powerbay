@@ -194,10 +194,9 @@
         <!-- Biblioteca unificada (Acceso rápido + Categorías filtrables) -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowHome}" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="14" Margin="0,2,0,12">
-            <!-- Atajos contextuales (cuenta sin conectar o búsqueda rápida YouTube) -->
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Classes="pill text" Content="{Binding HomeConnectLabel}" Command="{Binding OpenHomeConnectCommand}" IsVisible="{Binding ShowHomeConnectShortcut}" />
-              <Button Classes="pill text" Content="Buscar en YouTube" Command="{Binding SearchInYouTubeHomeCommand}" IsVisible="{Binding ShowHomeYouTubeShortcut}" />
+            <!-- Atajo contextual (cuenta sin conectar) -->
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowHomeConnectShortcut}">
+              <Button Classes="pill text" Content="{Binding HomeConnectLabel}" Command="{Binding OpenHomeConnectCommand}" />
             </StackPanel>
 
             <!-- Acceso rápido: último escuchado por categoría (playlist Spotify/TIDAL, canción YT, carpeta Local) -->
@@ -404,8 +403,6 @@
                     <Button Classes="pill text" Height="36" Padding="14,0" FontSize="13" HorizontalAlignment="Left" Content="Ver mis listas" Command="{Binding $parent[Window].((local:MainViewModel)DataContext).OpenAccountListsCommand}" CommandParameter="{Binding}" AutomationProperties.Name="Ver mis listas de YouTube Music" />
                   </StackPanel>
                   <StackPanel Spacing="8" IsVisible="{Binding !Connected}">
-                    <TextBlock Text="Navegador" FontWeight="Bold" FontSize="12" />
-                    <ComboBox ItemsSource="{Binding Browsers}" SelectedItem="{Binding SelectedBrowser}" MinWidth="160" ToolTip.Tip="Navegador con sesión de YouTube abierta" AutomationProperties.Name="Navegador para YouTube" />
                     <TextBlock Text="Ruta a cookies.txt (opcional)" FontWeight="Bold" FontSize="12" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBox Text="{Binding CookiesFilePath}" Classes="pillbox" PlaceholderText="C:\ruta\cookies.txt" />

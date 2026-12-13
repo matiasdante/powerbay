@@ -32,24 +32,31 @@ jobs:
       - name: Pruebas de .NET
         run: dotnet test PowerBay.slnx -c Release --nologo
 
-      - name: Sidecars en Rust (pb-tidal y pb-spotify)
+      - name: Sidecars en Rust (pb-tidal, pb-spotify y pb-youtube)
         shell: pwsh
         run: |
           cargo test --manifest-path sidecars/pb-tidal/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo test --manifest-path sidecars/pb-spotify/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --manifest-path sidecars/pb-youtube/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo build --release --manifest-path sidecars/pb-tidal/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo build --release --manifest-path sidecars/pb-spotify/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo build --release --manifest-path sidecars/pb-youtube/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item sidecars/pb-tidal/target/release/pb-tidal.exe dist/pb-tidal-x64.exe
           Copy-Item sidecars/pb-spotify/target/release/pb-spotify.exe dist/pb-spotify-x64.exe
+          Copy-Item sidecars/pb-youtube/target/release/pb-youtube.exe dist/pb-youtube-x64.exe
           "PBTIDAL_SHA256=$((Get-FileHash dist/pb-tidal-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
           "PBSPOTIFY_SHA256=$((Get-FileHash dist/pb-spotify-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+          "PBYOUTUBE_SHA256=$((Get-FileHash dist/pb-youtube-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
           "PBTIDAL_URL=https://github.com/${{ github.repository }}/releases/download/$($env:TAG)/pb-tidal-x64.exe" >> $env:GITHUB_ENV
           "PBSPOTIFY_URL=https://github.com/${{ github.repository }}/releases/download/$($env:TAG)/pb-spotify-x64.exe" >> $env:GITHUB_ENV
+          "PBYOUTUBE_URL=https://github.com/${{ github.repository }}/releases/download/$($env:TAG)/pb-youtube-x64.exe" >> $env:GITHUB_ENV
 
       - name: Core (vcpkg, CMake, ctest)
         uses: ./.github/actions/build-core
@@ -113,12 +120,13 @@ jobs:
           PFX_PWD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         run: |
           $env:PFX_PWD = $env:PFX_PWD -replace '[^!-~]', ''
-          foreach ($f in 'publish\PowerBay.exe', 'publish\powerbaycore.dll', 'dist\pb-tidal-x64.exe', 'dist\pb-spotify-x64.exe') {
+          foreach ($f in 'publish\PowerBay.exe', 'publish\powerbaycore.dll', 'dist\pb-tidal-x64.exe', 'dist\pb-spotify-x64.exe', 'dist\pb-youtube-x64.exe') {
             & $env:SIGN_WRAPPER $f
             if ($LASTEXITCODE -ne 0) { throw "No se pudo firmar $f" }
           }
           "PBTIDAL_SHA256=$((Get-FileHash dist/pb-tidal-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
           "PBSPOTIFY_SHA256=$((Get-FileHash dist/pb-spotify-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+          "PBYOUTUBE_SHA256=$((Get-FileHash dist/pb-youtube-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
 
       - name: Instalador (Inno Setup)
         shell: pwsh
@@ -138,6 +146,8 @@ jobs:
             "/DPbtidalSha256=$env:PBTIDAL_SHA256",
             "/DPbspotifyUrl=$env:PBSPOTIFY_URL",
             "/DPbspotifySha256=$env:PBSPOTIFY_SHA256",
+            "/DPbyoutubeUrl=$env:PBYOUTUBE_URL",
+            "/DPbyoutubeSha256=$env:PBYOUTUBE_SHA256",
             "/DVcMinor=$env:VC_MINOR"
           )
           if ($env:SIGN_ENABLED -eq 'true') {
@@ -170,8 +180,9 @@ jobs:
             "$($env:NATIVE_SHA256)  PowerBay-native-x64.zip"
             "$($env:PBTIDAL_SHA256)  pb-tidal-x64.exe"
             "$($env:PBSPOTIFY_SHA256)  pb-spotify-x64.exe"
+            "$($env:PBYOUTUBE_SHA256)  pb-youtube-x64.exe"
           ) | Set-Content -Encoding ascii dist\SHA256SUMS.txt
-          $assets = @($installer.FullName, 'dist\PowerBay-native-x64.zip', 'dist\pb-tidal-x64.exe', 'dist\pb-spotify-x64.exe', 'dist\SHA256SUMS.txt')
+          $assets = @($installer.FullName, 'dist\PowerBay-native-x64.zip', 'dist\pb-tidal-x64.exe', 'dist\pb-spotify-x64.exe', 'dist\pb-youtube-x64.exe', 'dist\SHA256SUMS.txt')
 
           $sig = Get-AuthenticodeSignature $installer.FullName
           Write-Host "Firma del instalador: $($sig.Status) / $($sig.SignerCertificate.Subject)"

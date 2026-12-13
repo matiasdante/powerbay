@@ -245,3 +245,94 @@ public class TidalTests
         Assert.False(api.SignedIn);
     }
 }
+
+public class YouTubeTests
+{
+    private sealed class FakeTransport(Func<HttpMethod, string, string, (HttpStatusCode, string)> handler, bool available = true) : ISidecarTransport
+    {
+        public readonly List<string> Seen = [];
+        public bool IsAvailable { get; set; } = available;
+        public bool IsRunning => true;
+
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string pathAndQuery, HttpContent? content = null, CancellationToken ct = default)
+        {
+            var body = content is null ? "" : await content.ReadAsStringAsync(ct);
+            lock (Seen) Seen.Add($"{method} {pathAndQuery}");
+            var (code, json) = handler(method, pathAndQuery, body);
+            return new HttpResponseMessage(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task ConnectsWithGoogleWebViewAndPersistsSession()
+    {
+        var polls = 0;
+        var tr = new FakeTransport((_, p, _) =>
+        {
+            if (p == "/auth/start") return (HttpStatusCode.OK, """{"pending":true}""");
+            if (p == "/auth/status")
+            {
+                polls++;
+                if (polls == 1) return (HttpStatusCode.OK, """{"status":"pending"}""");
+                return (HttpStatusCode.OK, """{"status":"ok","user":"Dante YTM","session":{"cookies":{"SAPISID":"s1"}}}""");
+            }
+            return (HttpStatusCode.NotFound, "{}");
+        });
+
+        using var api = new YouTubeApi(tr);
+        string? saved = null;
+        api.SessionChanged += s => saved = s;
+        var user = await api.SignInAsync();
+        Assert.Equal("Dante YTM", user);
+        Assert.True(api.SignedIn);
+        Assert.True(api.IsReady);
+        Assert.Contains("\"SAPISID\":\"s1\"", saved!);
+    }
+
+    [Fact]
+    public async Task SearchesResolvesDirectOpusCreatesPlaylistAndFetchesLyrics()
+    {
+        var tr = new FakeTransport((m, p, b) =>
+        {
+            if (p == "/auth/restore")
+                return (HttpStatusCode.OK, """{"ok":true,"user":"Dante","session":{"cookies":{"SAPISID":"s1"}}}""");
+            if (p.StartsWith("/search?"))
+                return (HttpStatusCode.OK, """{"tracks":[{"id":"dQw4w9WgXcQ","title":"Never Gonna Give You Up","artist":"Rick Astley","album":"Whenever You Need Somebody","durationMs":213000}],"albums":[],"artists":[],"playlists":[]}""");
+            if (p == "/resolve/dQw4w9WgXcQ")
+                return (HttpStatusCode.OK, """{"streamUrl":"http://127.0.0.1:5003/stream/dQw4w9WgXcQ?t=x","codec":"opus","sampleRate":48000,"bitrateKbps":160,"durationMs":213000}""");
+            if (p == "/lyrics/dQw4w9WgXcQ")
+                return (HttpStatusCode.OK, """{"syncedLrc":null,"plain":"We're no strangers to love","source":"YouTube Music"}""");
+            if (m == HttpMethod.Post && p == "/library/playlists")
+                return (HttpStatusCode.OK, """{"id":"PL123","name":"Roadtrip","trackCount":0}""");
+            if (m == HttpMethod.Post && p == "/playlists/PL123/tracks")
+                return (HttpStatusCode.OK, """{"ok":true}""");
+            return (HttpStatusCode.NotFound, "{}");
+        });
+
+        using var api = new YouTubeApi(tr);
+        Assert.Equal("Dante", await api.RestoreAsync("""{"cookies":{"SAPISID":"s1"}}"""));
+        Assert.True(api.IsReady);
+
+        var sr = await api.SearchAsync("never gonna", SearchFilter.Tracks);
+        Assert.Single(sr.Tracks);
+        Assert.Equal("yt", sr.Tracks[0].Service);
+
+        var stream = await api.ResolveDirectAsync(sr.Tracks[0]);
+        Assert.Equal("opus", stream.Codec);
+        Assert.Equal(48000, stream.SampleRate);
+        Assert.False(stream.IsFallback);
+
+        var lrc = await api.LyricsAsync("dQw4w9WgXcQ");
+        Assert.Equal("We're no strangers to love", lrc!.Plain);
+
+        var pl = await api.CreatePlaylistAsync("Roadtrip");
+        Assert.Equal("PL123", pl.Id);
+        await api.AddTracksToPlaylistAsync(pl.Id, ["dQw4w9WgXcQ"]);
+        Assert.Contains("POST /playlists/PL123/tracks", tr.Seen);
+
+        await api.SignOutAsync();
+        Assert.False(api.SignedIn);
+    }
+}

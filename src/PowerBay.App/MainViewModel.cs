@@ -232,7 +232,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsHomeYouTube => SelectedHomeSource == HomeSource.YouTube;
     public bool ShowHomeConnectShortcut => (SelectedHomeSource == HomeSource.Spotify && !Accounts.Spotify.Connected) || (SelectedHomeSource == HomeSource.Tidal && !Accounts.Tidal.Connected) || (SelectedHomeSource == HomeSource.YouTube && !Accounts.YouTube.Connected);
     public string HomeConnectLabel => SelectedHomeSource == HomeSource.Spotify ? Loc.T("Conectar Spotify") : SelectedHomeSource == HomeSource.Tidal ? Loc.T("Conectar TIDAL") : Loc.T("Conectar YouTube");
-    public bool ShowHomeYouTubeShortcut => SelectedHomeSource == HomeSource.YouTube;
     partial void OnSelectedHomeSourceChanged(HomeSource value)
     {
         OnPropertyChanged(nameof(IsHomeAll));
@@ -242,7 +241,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsHomeYouTube));
         OnPropertyChanged(nameof(ShowHomeConnectShortcut));
         OnPropertyChanged(nameof(HomeConnectLabel));
-        OnPropertyChanged(nameof(ShowHomeYouTubeShortcut));
         OnPropertyChanged(nameof(ShowLibrarySourceBadge));
         OnPropertyChanged(nameof(ActiveSourceFilterLabel));
         OnPropertyChanged(nameof(ShowAddFolderInToolbar));
@@ -346,7 +344,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsFilterArtists => SelectedFilter == SearchFilter.Artists;
     public bool IsFilterPlaylists => SelectedFilter == SearchFilter.Playlists;
     public bool ShowSearchFilters => InSearchMode;
-    public bool ShowNonTrackFilters => SelectedSource.Source != SearchSource.YouTube;
+    public bool ShowNonTrackFilters => SelectedSource.Source != SearchSource.YouTube || Accounts.YouTube.Api.IsReady;
     partial void OnInSearchModeChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowSearchFilters));
@@ -1041,24 +1039,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedNav == n) LoadSection(n.Section); else SelectedNav = n;
     }
 
-    [RelayCommand]
-    private void SearchInYouTubeHome()
-    {
-        _suppressSourceReset = true;
-        SelectedSource = SearchSources.First(x => x.Source == SearchSource.YouTube);
-        _suppressSourceReset = false;
-        SelectedFilter = SearchFilter.Tracks;
-        GoSearch();
-    }
-
     private void RefreshHomeView()
     {
         FilteredCategories.Clear();
         IEnumerable<Section> visibleSections = SelectedHomeSource switch
         {
-            HomeSource.Spotify or HomeSource.Tidal =>
+            HomeSource.Spotify or HomeSource.Tidal or HomeSource.YouTube =>
                 [Section.FavoritePlaylists, Section.Songs, Section.Albums, Section.Artists, Section.Playlists],
-            HomeSource.YouTube => [Section.FavoritePlaylists, Section.Songs, Section.Playlists],
             _ =>
             [
                 Section.FavoritePlaylists, Section.Songs, Section.Albums, Section.Artists,
@@ -2264,7 +2251,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         name = name.Trim();
         if (string.IsNullOrWhiteSpace(name)) return Loc.T("Escribí un nombre para la lista.");
 
-        if (target is PlaylistTarget.Local or PlaylistTarget.All or PlaylistTarget.YouTube)
+        if (target is PlaylistTarget.Local or PlaylistTarget.All || (target == PlaylistTarget.YouTube && !Accounts.YouTube.Connected))
         {
             var kind = target switch
             {
@@ -2294,10 +2281,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        var svcId = target == PlaylistTarget.Spotify ? "spotify" : "tidal";
+        var svcId = target switch
+        {
+            PlaylistTarget.Spotify => "spotify",
+            PlaylistTarget.Tidal => "tidal",
+            _ => "yt",
+        };
         var svc = Accounts.ServiceOf(svcId);
         if (svc is null || !svc.SignedIn)
-            return Loc.F("Conectá tu cuenta de {0} en Menú ▸ Cuentas para crear listas ahí.", target == PlaylistTarget.Spotify ? "Spotify" : "TIDAL");
+            return Loc.F("Conectá tu cuenta de {0} en Menú ▸ Cuentas para crear listas ahí.", target == PlaylistTarget.Spotify ? "Spotify" : target == PlaylistTarget.Tidal ? "TIDAL" : "YouTube Music");
 
         try
         {
