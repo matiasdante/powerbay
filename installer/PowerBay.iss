@@ -4,7 +4,7 @@
 ;   - librerías nativas de terceros (FFmpeg, soxr, projectM, GLEW, OpenSSL): zip del mismo release, con SHA256 fijo
 ;   - Visual C++ Redistributable x64 y .NET Runtime 10, solo si faltan (instaladores oficiales de Microsoft)
 ;   - yt-dlp (opcional): último release oficial, verificado contra su SHA2-256SUMS
-;   - pb-tidal.exe y pb-spotify.exe (sidecars de streaming): descargados aparte con SHA256 fijado hacia {app}\tools\
+;   - pb-tidal.exe, pb-spotify.exe y pb-youtube.exe (sidecars de streaming): descargados aparte con SHA256 fijado hacia {app}\tools\
 ;
 ; Uso: ISCC /DAppVersion=0.1.0 /DSourceDir=..\publish /DNativeUrl=<url del zip> /DNativeSha256=<sha256> /DVcMinor=44 installer\PowerBay.iss
 ; Con /DSIGN=1 firma el instalador y el desinstalador con la herramienta "signtool" definida en la línea de comandos (/S).
@@ -32,6 +32,12 @@
 #endif
 #ifndef PbspotifySha256
   #define PbspotifySha256 ""
+#endif
+#ifndef PbyoutubeUrl
+  #define PbyoutubeUrl ""
+#endif
+#ifndef PbyoutubeSha256
+  #define PbyoutubeSha256 ""
 #endif
 ; Versión menor (14.x) mínima del runtime de C++ con la que se compiló el core
 #ifndef VcMinor
@@ -113,6 +119,7 @@ Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\tools\yt-dlp.exe"
 Type: files; Name: "{app}\tools\pb-tidal.exe"
 Type: files; Name: "{app}\tools\pb-spotify.exe"
+Type: files; Name: "{app}\tools\pb-youtube.exe"
 
 [Code]
 const
@@ -122,6 +129,8 @@ const
   PbtidalSha256 = '{#PbtidalSha256}';
   PbspotifyUrl = '{#PbspotifyUrl}';
   PbspotifySha256 = '{#PbspotifySha256}';
+  PbyoutubeUrl = '{#PbyoutubeUrl}';
+  PbyoutubeSha256 = '{#PbyoutubeSha256}';
   VcMinor = {#VcMinor};
   DotNetUrl = 'https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe';
   VcUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
@@ -133,6 +142,7 @@ var
   YtDlpReady: Boolean;
   PbTidalReady: Boolean;
   PbSpotifyReady: Boolean;
+  PbYoutubeReady: Boolean;
 
 function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
 begin
@@ -260,6 +270,7 @@ begin
     DownloadYtDlp;
     DownloadSidecar(PbtidalUrl, PbtidalSha256, 'pb-tidal.exe', PbTidalReady);
     DownloadSidecar(PbspotifyUrl, PbspotifySha256, 'pb-spotify.exe', PbSpotifyReady);
+    DownloadSidecar(PbyoutubeUrl, PbyoutubeSha256, 'pb-youtube.exe', PbYoutubeReady);
   end;
 end;
 
@@ -300,4 +311,6 @@ begin
     SuppressibleMsgBox(FmtMessage(CustomMessage('SidecarFailed'), ['pb-tidal.exe', ExpandConstant('{app}\tools')]), mbInformation, MB_OK, IDOK);
   if PbSpotifyReady and not FileCopy(ExpandConstant('{tmp}\pb-spotify.exe'), ExpandConstant('{app}\tools\pb-spotify.exe'), False) then
     SuppressibleMsgBox(FmtMessage(CustomMessage('SidecarFailed'), ['pb-spotify.exe', ExpandConstant('{app}\tools')]), mbInformation, MB_OK, IDOK);
+  if PbYoutubeReady and not FileCopy(ExpandConstant('{tmp}\pb-youtube.exe'), ExpandConstant('{app}\tools\pb-youtube.exe'), False) then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('SidecarFailed'), ['pb-youtube.exe', ExpandConstant('{app}\tools')]), mbInformation, MB_OK, IDOK);
 end;

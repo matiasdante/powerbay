@@ -9,6 +9,20 @@ falla si no encuentra esa sección).
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-12-12
+
+### Añadido
+- Sidecar nativo en Rust `pb-youtube` (`tools\pb-youtube.exe`) para **YouTube Music**:
+  - Inicio de sesión en 1 clic con Google mediante ventana WebView2 integrada (más opción de `cookies.txt` en `⚙` avanzado).
+  - Búsqueda tipada (canciones, álbumes, artistas y playlists), biblioteca personal (Música que te gusta, playlists, álbumes y artistas guardados), creación remota de playlists y agregado de pistas, y letras desde YouTube Music.
+  - Streaming directo de audio (Opus 48 kHz / AAC) mediante InnerTube con validación previa para FFmpeg y seek progresivo instantáneo.
+- Fallback universal a `yt-dlp` en búsquedas cuando cualquier servicio (Spotify, TIDAL o YouTube Music) falla o no está disponible, además del fallback automático de reproducción.
+- Descarga automática de `pb-youtube.exe` verificada por SHA-256 en el instalador de Windows y compilación/pruebas del sidecar en CI y Release.
+
+### Cambiado
+- Pestaña de **YouTube Music** en Biblioteca con las mismas secciones que Spotify y TIDAL (Favoritas, Canciones, Álbumes, Artistas, Playlists), sin el botón redundante «Buscar en YouTube».
+- **Crear lista → YouTube** ahora crea la playlist directamente en la cuenta de YouTube Music conectada.
+
 ## [0.4.0] - 2026-12-12
 
 ### Añadido
@@ -91,7 +105,8 @@ Primera versión pública.
 - Teclas multimedia, SMTC, bandeja del sistema y temas Oscuro, AMOLED y Claro con acentos.
 - Instalador en línea (Inno Setup) que descarga librerías nativas, runtime de C++ y .NET 10 y `yt-dlp`; release firmado desde GitHub Actions.
 
-[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.4.0...HEAD
+[Sin publicar]: https://github.com/matiasdante/powerbay/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/matiasdante/powerbay/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/matiasdante/powerbay/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/matiasdante/powerbay/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/matiasdante/powerbay/compare/v0.2.1...v0.2.2
