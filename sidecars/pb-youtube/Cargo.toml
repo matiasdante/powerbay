@@ -1,0 +1,22 @@
+[package]
+name = "pb-youtube"
+version = "0.1.0"
+edition = "2021"
+description = "PowerBay YouTube Music sidecar: Google WebView2/cookie auth, InnerTube catalog/search/playlists/lyrics, and direct Opus/AAC streaming"
+
+[dependencies]
+bytes = "1"
+hex = "0.4"
+httparse = "1.10"
+rand = "0.9"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "http2", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "process"] }
+url = "2.5"
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.33"
+wry = "0.51"
