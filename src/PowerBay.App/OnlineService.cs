@@ -33,6 +33,7 @@ public sealed class OnlineService : IStreamSource
         _accounts = accounts;
         accounts.Spotify.OnConnectedSuccess = () => _resolver?.MarkServiceUp("spotify");
         accounts.Tidal.OnConnectedSuccess = () => _resolver?.MarkServiceUp("tidal");
+        accounts.YouTube.OnConnectedSuccess = () => _resolver?.MarkServiceUp("yt");
     }
 
     private YtDlp Tool
@@ -86,7 +87,7 @@ public sealed class OnlineService : IStreamSource
     private RemoteTrack? Lookup(string path) =>
         RemoteTrack.ParseUri(path) is var (svc, id) && _known.TryGetValue($"{svc}:{id}", out var t) ? t : null;
 
-    // ---- búsqueda por fuente ----
+    // ---- búsqueda por fuente (con fallback automático a yt-dlp ante errores en cualquier servicio) ----
     public async Task<SearchResults> SearchAsync(SearchSource source, string query, SearchFilter filter, CancellationToken ct = default)
     {
         if (source == SearchSource.All)
@@ -99,9 +100,18 @@ public sealed class OnlineService : IStreamSource
         var svcId = source == SearchSource.Spotify ? "spotify" : "tidal";
         var svc = _accounts.ServiceOf(svcId) ?? throw new ServiceException(Loc.T("Servicio no disponible."));
         if (!svc.SignedIn) throw new ServiceException(Loc.F("Conectá tu cuenta de {0} en Menú ▸ Cuentas para buscar aquí.", svc.Name));
-        var res = await svc.SearchAsync(query, filter, ct);
-        foreach (var t in res.Tracks) _known[t.Key] = t;
-        return res;
+        try
+        {
+            var res = await svc.SearchAsync(query, filter, ct);
+            foreach (var t in res.Tracks) _known[t.Key] = t;
+            return res;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) when (filter == SearchFilter.Tracks && Available)
+        {
+            StatusNotice?.Invoke(Loc.F("{0}: búsqueda no disponible ({1}). Usando yt-dlp.", svc.Name, ErrorLocalizer.Format(ex.Message)));
+            return await SearchYouTubeViaYtDlpAsync(query, filter, ct);
+        }
     }
 
     private async Task<SearchResults> SearchAllAsync(string query, SearchFilter filter, CancellationToken ct)
@@ -112,7 +122,7 @@ public sealed class OnlineService : IStreamSource
             if (svc is { SignedIn: true })
                 tasks.Add(TrySearchAsync(() => svc.SearchAsync(query, filter, ct)));
         }
-        if (filter == SearchFilter.Tracks && Available)
+        if (_accounts.YouTube.Api.IsReady || (filter == SearchFilter.Tracks && Available))
             tasks.Add(TrySearchAsync(() => SearchYouTubeAsync(query, filter, ct)));
 
         if (tasks.Count == 0) return SearchResults.Empty;
@@ -120,6 +130,12 @@ public sealed class OnlineService : IStreamSource
         var ok = results.Where(x => x.Result is not null).Select(x => x.Result!).ToList();
         if (ok.Count == 0)
         {
+            if (filter == SearchFilter.Tracks && Available)
+            {
+                try { return await SearchYouTubeViaYtDlpAsync(query, filter, ct); }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
             var err = results.FirstOrDefault(x => x.Error is not null).Error;
             if (err is not null) throw new ServiceException(err);
             return SearchResults.Empty;
@@ -154,6 +170,25 @@ public sealed class OnlineService : IStreamSource
     }
 
     private async Task<SearchResults> SearchYouTubeAsync(string query, SearchFilter filter, CancellationToken ct)
+    {
+        if (_accounts.YouTube.Api.IsReady)
+        {
+            try
+            {
+                var res = await _accounts.YouTube.Api.SearchAsync(query, filter, ct);
+                foreach (var t in res.Tracks) _known[t.Key] = t;
+                return res;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (filter == SearchFilter.Tracks && Available)
+            {
+                StatusNotice?.Invoke(Loc.F("{0}: búsqueda no disponible ({1}). Usando yt-dlp.", "YouTube Music", ErrorLocalizer.Format(ex.Message)));
+            }
+        }
+        return await SearchYouTubeViaYtDlpAsync(query, filter, ct);
+    }
+
+    private async Task<SearchResults> SearchYouTubeViaYtDlpAsync(string query, SearchFilter filter, CancellationToken ct)
     {
         if (filter != SearchFilter.Tracks) return SearchResults.Empty;
         var found = await Tool.SearchAsync(query, 15, ct);

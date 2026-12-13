@@ -222,6 +222,10 @@ internal static class Translations
         ("Cuentas (Spotify, TIDAL, YouTube)", "Accounts (Spotify, TIDAL, YouTube)", "Contas (Spotify, TIDAL, YouTube)"),
         ("Examinar…", "Browse…", "Procurar…"),
         ("Elegir cookies.txt de YouTube", "Choose YouTube cookies.txt", "Escolher cookies.txt do YouTube"),
+        ("Iniciando sesión con Google en YouTube Music…", "Signing in to YouTube Music with Google…", "Entrando no YouTube Music com o Google…"),
+        ("Audio directo · Listas y letras", "Direct audio · Playlists & lyrics", "Áudio direto · Playlists e letras"),
+        ("Inicio de sesión con Google, audio directo Opus/AAC, búsqueda completa, listas y letras.", "Google sign-in, direct Opus/AAC audio, full search, playlists and lyrics.", "Login com Google, áudio direto Opus/AAC, busca completa, playlists e letras."),
+        ("{0}: búsqueda no disponible ({1}). Usando yt-dlp.", "{0}: search unavailable ({1}). Using yt-dlp.", "{0}: busca indisponível ({1}). Usando yt-dlp."),
         ("Edge/Chrome bloquea sus cookies mientras está abierto (yt-dlp #7271). Cerralo un segundo para conectar, probá con Firefox, o elegí un cookies.txt en Opciones avanzadas.", "Edge/Chrome locks its cookies database while open (yt-dlp #7271). Close it briefly to connect, try Firefox, or pick a cookies.txt in Advanced options.", "O Edge/Chrome bloqueia seus cookies enquanto está aberto (yt-dlp #7271). Feche-o brevemente para conectar, tente o Firefox ou escolha um cookies.txt em Opções avançadas."),
         // --- reproductor rediseñado ---
         ("Posición de reproducción", "Playback position", "Posição de reprodução"),
