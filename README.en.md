@@ -28,7 +28,7 @@ You need 64-bit Windows 10 (1809) or later and an internet connection during set
 3. Double-click a song in **Songs**. With the **Sound** tab you adjust the equalizer while it plays.
 4. Optional: in **Menu → Accounts** connect Spotify, TIDAL or YouTube Music to search and play their catalogs.
 
-The installer is signed with our own certificate (`PowerBay-codesign.cer`, attached to every release), not one from a public authority: SmartScreen may warn about an "unknown publisher". Without internet or without accounts, the local library works the same.
+The installer is signed with a free certificate from the SignPath Foundation ([signing policy](#code-signing-policy)). SmartScreen may still warn while the installer builds reputation: click **More info → Run anyway**. Without internet or without accounts, the local library works the same.
 
 ## Showcase
 
@@ -135,6 +135,15 @@ Sessions and tokens are stored encrypted with DPAPI, tied to your Windows user. 
 **Is it a clone of Poweramp?** This is an academic project inspired by the behavior of the Android player. No code, brand or text from that app was ported. PowerBay's icons and visual identity are its own.
 
 **What licenses do the dependencies have?** FFmpeg, soxr, projectM and TagLibSharp are LGPL and dynamically linked. The rest is MIT, Apache or similar. The full table is in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+The installer (`PowerBay-<version>-x64-setup.exe`) and our own binaries (`PowerBay.exe`, `powerbaycore.dll` and the `pb-*.exe` sidecars) are signed in this repository's GitHub Actions pipeline ([release.yml](.github/workflows/release.yml)), only when publishing a `v*` tag built from the public source. Third-party libraries are not signed with this certificate.
+
+- **Author, reviewer and approver:** [matiasdante](https://github.com/matiasdante).
+- **Privacy:** see the [privacy policy](docs/PRIVACY.md).
 
 ## Development
 
