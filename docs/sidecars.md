@@ -1,9 +1,10 @@
-# Contrato de Sidecars (`pb-tidal` y `pb-spotify`)
+# Contrato de Sidecars (`pb-tidal`, `pb-spotify` y `pb-youtube`)
 
 PowerBay ejecuta cada integración de streaming como un proceso hijo independiente en Rust, sin código ni crates compartidas entre sí:
 
 - `tools/pb-tidal.exe`
 - `tools/pb-spotify.exe`
+- `tools/pb-youtube.exe`
 
 ## 1. Ciclo de vida y seguridad
 

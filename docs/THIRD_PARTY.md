@@ -9,6 +9,7 @@ Todos enlazados dinámicamente (DLL junto al ejecutable); se pueden reemplazar p
 | yt-dlp (opcional, `tools\yt-dlp.exe`, no se versiona) | respaldo y búsqueda directa en YouTube; se ejecuta como proceso aparte | Unlicense |
 | pb-tidal (`tools\pb-tidal.exe`, compilado desde `sidecars/pb-tidal`) | sidecar Rust para TIDAL (Device Code, catálogo, FLAC/AAC y letras); usa `tokio`, `reqwest`, `rustls`, `quick-xml` | MIT / Apache-2.0 |
 | pb-spotify (`tools\pb-spotify.exe`, compilado desde `sidecars/pb-spotify`) | sidecar Rust para Spotify (OAuth, streaming Ogg Vorbis y letras); usa `librespot` 0.8 (`librespot-core`, `librespot-audio`, `librespot-metadata`), `tokio`, `reqwest` | MIT |
+| pb-youtube (`tools\pb-youtube.exe`, compilado desde `sidecars/pb-youtube`) | sidecar Rust para YouTube Music (inicio de sesión con Google en una ventana WebView2, catálogo InnerTube, listas, letras y streaming Opus/AAC); usa `tokio`, `reqwest`, `rustls`, `tao` y `wry` | MIT / Apache-2.0 |
 | LRCLIB (`https://lrclib.net`) | consulta HTTP de letras sincronizadas LRC y planas como respaldo | MIT (API pública) |
 | soxr | remuestreo | LGPL-2.1+ |
 | projectM 4.x (+ projectm-eval) | visualizador MilkDrop | LGPL-2.1 (projectM-eval: MIT-like) |

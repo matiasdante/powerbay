@@ -4,13 +4,14 @@ Estado: **implementación activa por bloques** (actualizado 2026-12-10).
 
 ## Arquitectura general
 
-PowerBay reproduce audio directamente desde **Spotify** y **TIDAL** mediante dos ejecutables independientes escritos en Rust (**sidecars**), sin librería compartida entre ellos, manteniendo todo el procesamiento DSP de PowerBay (`core` C++20: EQ paramétrico/gráfico, tono, espacio, reverb, ReplayGain, limitador, gapless, crossfade y forma de onda/espectro).
+PowerBay reproduce audio directamente desde **Spotify**, **TIDAL** y **YouTube Music** mediante tres ejecutables independientes escritos en Rust (**sidecars**), sin librería compartida entre ellos, manteniendo todo el procesamiento DSP de PowerBay (`core` C++20: EQ paramétrico/gráfico, tono, espacio, reverb, ReplayGain, limitador, gapless, crossfade y forma de onda/espectro).
 
 ```
 PowerBay (.NET 10 / Avalonia)
   ├─ sidecar pb-tidal.exe   (Rust, 127.0.0.1:<port>?t=<token>) ──► HTTP stream (FLAC / AAC) ──┐
-  ├─ sidecar pb-spotify.exe (Rust, 127.0.0.1:<port>?t=<token>) ──► HTTP stream (OGG Vorbis) ──┼─► core C++ (FFmpeg → DSP → WASAPI)
-  └─ fallback yt-dlp.exe    (YouTube directo / respaldo)       ──► HTTPS stream (Opus/AAC)  ──┘
+  ├─ sidecar pb-spotify.exe (Rust, 127.0.0.1:<port>?t=<token>) ──► HTTP stream (OGG Vorbis) ──┤
+  ├─ sidecar pb-youtube.exe (Rust, 127.0.0.1:<port>?t=<token>) ──► HTTP stream (Opus / AAC)  ──┼─► core C++ (FFmpeg → DSP → WASAPI)
+  └─ fallback yt-dlp.exe    (búsqueda sin cuenta / respaldo)   ──► HTTPS stream (Opus/AAC)  ──┘
 ```
 
 El core de C++ abre la URL local del sidecar como un stream HTTP normal (`powerbay_open` / `powerbay_set_next` / `powerbay_waveform`). Como el stream llega decodificable con soporte de rangos (`Accept-Ranges: bytes`) desde `127.0.0.1`, la cadena DSP, el gapless, el seek y la forma de onda funcionan sin cambios estructurales en el core.
@@ -21,7 +22,8 @@ El core de C++ abre la URL local del sidecar como un stream HTTP normal (`powerb
 |---|---|---|---|---|
 | **TIDAL** | `tools/pb-tidal.exe` | **OAuth Device Code** (estilo `cliamp`): abre `link.tidal.com` y muestra código en Ajustes ▸ Cuentas, sin configurar Client ID manual | FLAC (Hi-Res / Lossless) y AAC según pista y disponibilidad | API de TIDAL (sincronizadas / planas) → fallback LRCLIB |
 | **Spotify** | `tools/pb-spotify.exe` | Botón **Conectar con Spotify** (estilo `spotifast` / `librespot`): flujo OAuth / sesión sin requerir portal de desarrollador | Ogg Vorbis (hasta 320 kbps, requiere **Spotify Premium**) | Letras sincronizadas de Spotify → fallback LRCLIB |
-| **YouTube** | `tools/yt-dlp.exe` | Sin cuenta | Opus / AAC (~128–160 kbps) | LRCLIB (sincronizadas → planas) |
+| **YouTube Music** | `tools/pb-youtube.exe` | Cuenta de Google en una ventana WebView2 integrada (o `cookies.txt` desde `⚙`) | Opus 48 kHz / AAC | YouTube Music → LRCLIB |
+| **YouTube (sin cuenta)** | `tools/yt-dlp.exe` | Sin cuenta | Opus / AAC (~128–160 kbps) | LRCLIB (sincronizadas → planas) |
 
 > **Dependencia de servicios no oficiales:** PowerBay actúa únicamente como consumidor local de los flujos implementados en `pb-tidal` y `pb-spotify`. Si un servicio cambia su protocolo o un sidecar cae, PowerBay no se bloquea ni se cierra: pasa automáticamente a `yt-dlp` y lo informa en la barra de estado.
 
@@ -59,4 +61,4 @@ El cuadro de búsqueda incluye un selector desplegable de fuente (**Local**, **S
 
 ## Distribución e instalador
 
-`pb-tidal.exe` y `pb-spotify.exe` **no** van empaquetados dentro del instalador principal de PowerBay. Al igual que `yt-dlp.exe`, el instalador los descarga aparte desde los assets del release hacia `{app}\tools\` verificando su hash **SHA-256** fijado.
+`pb-tidal.exe`, `pb-spotify.exe` y `pb-youtube.exe` **no** van empaquetados dentro del instalador principal de PowerBay. Al igual que `yt-dlp.exe`, el instalador los descarga aparte desde los assets del release hacia `{app}\tools\` verificando su hash **SHA-256** fijado.
