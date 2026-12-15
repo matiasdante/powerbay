@@ -28,7 +28,7 @@ Você precisa do Windows 10 (1809) ou posterior de 64 bits e de conexão com a i
 3. Dê dois cliques em uma música em **Músicas**. Na aba **Som** você ajusta o equalizador enquanto toca.
 4. Opcional: em **Menu → Contas** conecte Spotify, TIDAL ou YouTube Music para buscar e ouvir os catálogos deles.
 
-O instalador é assinado com um certificado próprio (`PowerBay-codesign.cer`, anexado a cada release), não de uma autoridade pública: o SmartScreen pode avisar de «editor desconhecido». Sem internet ou sem contas, a biblioteca local funciona do mesmo jeito.
+O instalador é assinado com um certificado gratuito da SignPath Foundation ([política de assinatura](#code-signing-policy)). O SmartScreen ainda pode avisar enquanto o instalador acumula reputação: clique em **Mais informações → Executar assim mesmo**. Sem internet ou sem contas, a biblioteca local funciona do mesmo jeito.
 
 ## Showcase
 
@@ -135,6 +135,15 @@ As sessões e os tokens são guardados criptografados com DPAPI, atrelados ao se
 **É um clone do Poweramp?** Este é um projeto acadêmico inspirado no comportamento do player Android. Nenhum código, marca ou texto desse app foi portado. Os ícones e a identidade visual do PowerBay são próprios.
 
 **Que licenças têm as dependências?** FFmpeg, soxr, projectM e TagLibSharp são LGPL e vinculadas dinamicamente. O resto é MIT, Apache ou similar. A tabela completa está em [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+O instalador (`PowerBay-<versão>-x64-setup.exe`) e os binários próprios (`PowerBay.exe`, `powerbaycore.dll` e os sidecars `pb-*.exe`) são assinados no pipeline do GitHub Actions deste repositório ([release.yml](.github/workflows/release.yml)), somente ao publicar uma tag `v*` compilada a partir do código público. As bibliotecas de terceiros não são assinadas com este certificado.
+
+- **Autor, revisor e aprovador:** [matiasdante](https://github.com/matiasdante).
+- **Privacidade:** veja a [política de privacidade](docs/PRIVACY.md).
 
 ## Desenvolvimento
 

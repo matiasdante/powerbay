@@ -2,7 +2,7 @@ name: Release
 
 # Se dispara al subir un tag vX.Y.Z (publica el release) o a mano desde Actions (solo deja el instalador como artefacto).
 # Compila, prueba, arma el instalador en línea (Inno Setup), lo firma si hay certificado en los secretos
-# y lo publica en GitHub Releases junto con el zip de librerías nativas que el instalador descarga.
+# (SignPath Foundation si hay SIGNPATH_ORGANIZATION_ID, si no el .pfx) y lo publica en GitHub Releases junto con el zip de librerías nativas que el instalador descarga.
 on:
   push:
     tags: ["v*"]
@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 150
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version) }}
+      # Firma con SignPath Foundation si la variable del repo SIGNPATH_ORGANIZATION_ID existe; tiene prioridad sobre el .pfx.
+      SIGNPATH: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && 'true' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -86,6 +88,7 @@ jobs:
           "VC_MINOR=$(([version]$env:VCToolsVersion).Minor)" >> $env:GITHUB_ENV
 
       - name: Preparar firma de código
+        if: env.SIGNPATH != 'true'
         shell: pwsh
         env:
           PFX_B64: ${{ secrets.CODESIGN_PFX_BASE64 }}
@@ -128,6 +131,47 @@ jobs:
           "PBSPOTIFY_SHA256=$((Get-FileHash dist/pb-spotify-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
           "PBYOUTUBE_SHA256=$((Get-FileHash dist/pb-youtube-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
 
+      # SignPath: firma remota. Cada pedido sube los archivos como artefacto de Actions y baja los firmados.
+      # Proyecto "powerbay", política "release-signing", configuraciones "binaries" e "installer" (se crean en la web de SignPath).
+      - name: Subir binarios propios a firmar (SignPath)
+        if: env.SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force tosign | Out-Null
+          Copy-Item publish\PowerBay.exe, publish\powerbaycore.dll, dist\pb-tidal-x64.exe, dist\pb-spotify-x64.exe, dist\pb-youtube-x64.exe tosign\
+
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNPATH == 'true'
+        id: sp-bin-art
+        with:
+          name: unsigned-binaries
+          path: tosign/*
+
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: env.SIGNPATH == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: powerbay
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.sp-bin-art.outputs.artifact-id }}
+          output-artifact-directory: signed-binaries
+
+      - name: Usar binarios firmados y recalcular hashes
+        if: env.SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed-binaries\PowerBay.exe, signed-binaries\powerbaycore.dll publish\ -Force
+          Copy-Item signed-binaries\pb-*-x64.exe dist\ -Force
+          foreach ($f in 'publish\PowerBay.exe', 'publish\powerbaycore.dll', 'dist\pb-tidal-x64.exe', 'dist\pb-spotify-x64.exe', 'dist\pb-youtube-x64.exe') {
+            $sig = Get-AuthenticodeSignature $f
+            if ($sig.Status -ne 'Valid') { throw "$f no quedó con firma válida ($($sig.Status))" }
+          }
+          "PBTIDAL_SHA256=$((Get-FileHash dist/pb-tidal-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+          "PBSPOTIFY_SHA256=$((Get-FileHash dist/pb-spotify-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+          "PBYOUTUBE_SHA256=$((Get-FileHash dist/pb-youtube-x64.exe -Algorithm SHA256).Hash.ToLower())" >> $env:GITHUB_ENV
+
       - name: Instalador (Inno Setup)
         shell: pwsh
         env:
@@ -157,6 +201,34 @@ jobs:
           & $iscc @isccArgs installer\PowerBay.iss
           if ($LASTEXITCODE -ne 0) { throw 'ISCC falló' }
           Get-ChildItem dist | Format-Table Name, Length
+
+      # Con SignPath el instalador se compila sin firmar (ISCC no recibe /DSIGN) y se firma después.
+      # El desinstalador queda sin firma: es un archivo local, no pasa por SmartScreen.
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNPATH == 'true'
+        id: sp-inst-art
+        with:
+          name: unsigned-installer
+          path: dist/PowerBay-*-setup.exe
+
+      - uses: signpath/github-action-submit-signing-request@v3
+        if: env.SIGNPATH == 'true'
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: powerbay
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.sp-inst-art.outputs.artifact-id }}
+          output-artifact-directory: signed-installer
+
+      - name: Usar instalador firmado
+        if: env.SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item signed-installer\PowerBay-*-setup.exe dist\ -Force
+          $sig = Get-AuthenticodeSignature (Get-ChildItem dist\PowerBay-*-setup.exe | Select-Object -First 1).FullName
+          if ($sig.Status -ne 'Valid') { throw "El instalador no quedó con firma válida ($($sig.Status))" }
 
       - name: Guardar artefactos
         uses: actions/upload-artifact@v4
@@ -197,7 +269,9 @@ jobs:
             "Instalador en línea de PowerBay $version para Windows 10/11 x64.", '',
             'Descargá `' + $installer.Name + '` y ejecutalo (no requiere administrador). Necesita internet: durante la instalación baja las librerías nativas (`PowerBay-native-x64.zip`), los sidecars de streaming (`pb-tidal-x64.exe` y `pb-spotify-x64.exe`, todo de este mismo release), el runtime de C++ y .NET 10 si faltan, y `yt-dlp`.', ''
           )
-          if ($env:SIGN_ENABLED -eq 'true') {
+          if ($env:SIGNPATH -eq 'true') {
+            $notes += "**Firma:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Firmante: $($sig.SignerCertificate.Subject). Política: https://github.com/${{ github.repository }}#code-signing-policy. SmartScreen puede avisar mientras el instalador acumula reputación: Más información → Ejecutar de todas formas."
+          } elseif ($env:SIGN_ENABLED -eq 'true') {
             $cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new($env:PFX_PATH, $env:PFX_PWD)
             if ($cert.Subject -eq $cert.Issuer) {
               [IO.File]::WriteAllBytes('dist\PowerBay-codesign.cer', $cert.Export('Cert'))

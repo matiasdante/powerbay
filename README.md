@@ -28,7 +28,7 @@ Necesitás Windows 10 (1809) o posterior de 64 bits y conexión a internet duran
 3. Doble clic en una canción de **Canciones**. Con la pestaña **Sonido** ajustás el ecualizador mientras suena.
 4. Opcional: en **Menú → Cuentas** conectá Spotify, TIDAL o YouTube Music para buscar y escuchar sus catálogos.
 
-El instalador va firmado con un certificado propio (`PowerBay-codesign.cer`, en cada release), no de una autoridad pública: SmartScreen puede avisar de «editor desconocido». Sin internet o sin cuentas, la biblioteca local funciona igual.
+El instalador se firma con un certificado gratuito de la SignPath Foundation ([política de firma](#code-signing-policy)). SmartScreen puede avisar mientras el instalador acumula reputación: tocá **Más información → Ejecutar de todas formas**. Sin internet o sin cuentas, la biblioteca local funciona igual.
 
 ## Showcase
 
@@ -133,6 +133,15 @@ Las sesiones y los tokens se guardan cifrados con DPAPI, atados a tu usuario de 
 **¿Es un clon de Poweramp?** Esto es un proyecto académico inspirado en el comportamiento del reproductor Android. No se portó código, ni marca, ni textos de dicha app. Los íconos y la identidad visual de PowerBay son propios.
 
 **¿Qué licencias tienen las dependencias?** FFmpeg, soxr, projectM y TagLibSharp son LGPL y van enlazadas dinámicamente. El resto es MIT, Apache o similar. La tabla completa está en [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+El instalador (`PowerBay-<versión>-x64-setup.exe`) y los binarios propios (`PowerBay.exe`, `powerbaycore.dll` y los sidecars `pb-*.exe`) se firman en el pipeline de GitHub Actions de este repositorio ([release.yml](.github/workflows/release.yml)), solo al publicar un tag `v*` compilado desde el código público. Las librerías de terceros no se firman con este certificado.
+
+- **Autor, revisor y aprobador:** [matiasdante](https://github.com/matiasdante).
+- **Privacidad:** ver la [política de privacidad](docs/PRIVACY.md).
 
 ## Desarrollo
 
