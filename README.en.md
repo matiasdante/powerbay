@@ -6,7 +6,7 @@
 
 **A music player for Windows with its own audio engine: a 3 to 20-band equalizer, hi-res output, a MilkDrop visualizer and your local library first. Spotify, TIDAL and YouTube Music play directly through the same engine.**
 
-<img src="docs/media/showcase.gif" alt="Demo: you search for a song, follow the synced lyrics, open the visualizer and tune the equalizer" width="720">
+<img src="docs/media/en/showcase.gif" alt="Demo: you search for a song, follow the synced lyrics, open the visualizer and tune the equalizer" width="720">
 
 [![Latest version](https://img.shields.io/github/v/release/matiasdante/powerbay?style=flat-square&color=7c4dff&label=version)](https://github.com/matiasdante/powerbay/releases/latest)
 ![Windows 10+ x64](https://img.shields.io/badge/Windows-10%2B%20x64-7c4dff?style=flat-square)
@@ -34,20 +34,20 @@ The installer is signed with our own certificate (`PowerBay-codesign.cer`, attac
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/player.png" alt="Player with cover art, waveform as the seek bar and the real quality of the stream"><br><sub><b>Player.</b> Cover art, waveform as the seek bar and the real quality of the stream: format, bits, kHz, EQ and WASAPI.</sub></td>
-    <td width="50%"><img src="docs/media/eq.png" alt="Sound tab with the equalizer on: preamp and ten bands with faders"><br><sub><b>Sound.</b> A 3 to 20-band equalizer with preamp, plus tabs for knobs (balance, stereo expand, tempo) and reverb.</sub></td>
+    <td width="50%"><img src="docs/media/en/player.png" alt="Player with cover art, waveform as the seek bar and the real quality of the stream"><br><sub><b>Player.</b> Cover art, waveform as the seek bar and the real quality of the stream: format, bits, kHz, EQ and WASAPI.</sub></td>
+    <td width="50%"><img src="docs/media/en/eq.png" alt="Sound tab with the equalizer on: preamp and ten bands with faders"><br><sub><b>Sound.</b> A 3 to 20-band equalizer with preamp, plus tabs for knobs (balance, stereo expand, tempo) and reverb.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/presets.png" alt="Preset picker with the built-in presets and the AutoEq catalog"><br><sub><b>Presets.</b> The built-in ones, your own and over 10,000 AutoEq headphones, with the curve of each one.</sub></td>
-    <td width="50%"><img src="docs/media/visualizer.webp" alt="projectM visualizer running a violet MilkDrop preset"><br><sub><b>Visualizer.</b> projectM with MilkDrop presets that rotate on their own, or the hand-drawn spectrum.</sub></td>
+    <td width="50%"><img src="docs/media/en/presets.png" alt="Preset picker searching the AutoEq catalog for Sennheiser HD 650, with the curve of each result"><br><sub><b>Presets.</b> Search the built-in ones, your own and over 10,000 AutoEq headphones, each with its curve.</sub></td>
+    <td width="50%"><img src="docs/media/en/visualizer.webp" alt="projectM visualizer running a green and purple MilkDrop preset"><br><sub><b>Visualizer.</b> projectM with MilkDrop presets that rotate on their own, or the hand-drawn spectrum.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/menu.png" alt="Menu with accounts, lyrics and bookmarks, visualizer and appearance"><br><sub><b>Menu.</b> Accounts, lyrics and bookmarks, visualizer and appearance.</sub></td>
-    <td width="50%"><img src="docs/media/accounts.png" alt="Spotify, TIDAL and YouTube Music accounts, not connected"><br><sub><b>Accounts.</b> Spotify, TIDAL and YouTube Music, each with a <i>Connect</i> button; the gear opens the advanced options.</sub></td>
+    <td width="50%"><img src="docs/media/en/menu.png" alt="Menu with accounts, lyrics and bookmarks, visualizer and appearance"><br><sub><b>Menu.</b> Accounts, lyrics and bookmarks, visualizer and appearance.</sub></td>
+    <td width="50%"><img src="docs/media/en/accounts.png" alt="Spotify, TIDAL and YouTube Music accounts, not connected"><br><sub><b>Accounts.</b> Spotify, TIDAL and YouTube Music, each with a <i>Connect</i> button; the gear opens the advanced options.</sub></td>
   </tr>
 </table>
 
-> The screenshots show the app in Spanish; you can switch to English or Portuguese in **Menu → Appearance → Language**.
+> The screenshots show the app in English; you can switch to Spanish or Portuguese in **Menu → Appearance → Language**.
 
 - **Local library.** MP3, FLAC, OGG, Opus, M4A, WAV, WavPack and APE. Tags with TagLib, cached cover art, favorites, quick access to what you played last, an editable queue and a tag editor.
 - **Sound.** A graphic equalizer that runs from 3 to 20 bands, with preamp, tone, space and reverb, limiter, ReplayGain, crossfade, gapless playback and tempo change without changing the pitch. You import AutoEq `.txt` curves or pick one from the catalog.
